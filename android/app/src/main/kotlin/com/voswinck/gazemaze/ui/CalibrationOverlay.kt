@@ -37,12 +37,11 @@ fun CalibrationOverlay(state: CalibrationUiState, onCancel: () -> Unit) {
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background.copy(alpha = 0.96f))
             // Keeps touches away from the board underneath.
             .pointerInput(Unit) {}
             .systemBarsPadding()
-            .padding(8.dp)
     ) {
+        AncientBackdrop()
         Column(
             modifier = Modifier
                 .align(BiasAlignment(0f, -0.5f))

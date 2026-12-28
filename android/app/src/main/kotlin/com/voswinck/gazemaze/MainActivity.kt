@@ -28,14 +28,19 @@ class MainActivity : ComponentActivity() {
         setContent {
             MaterialTheme(
                 colorScheme = darkColorScheme(
-                    primary = Color(0xFF8CE7D0),
-                    secondary = Color(0xFFFFC857),
-                    secondaryContainer = Color(0xFF1D3B38),
-                    onSecondaryContainer = Color(0xFF8CE7D0),
-                    background = Color(0xFF080C11),
-                    surface = Color(0xFF121923),
+                    primary = Color(0xFF58B99A),
+                    secondary = Color(0xFFF0C65A),
+                    secondaryContainer = Color(0xFF513918),
+                    onSecondaryContainer = Color(0xFFFFE7A0),
+                    background = Color(0xFF100D12),
+                    surface = Color(0xFF24232A),
+                    surfaceVariant = Color(0xFF4B454D),
                     onPrimary = Color(0xFF00201A),
-                    onBackground = Color(0xFFF4F7F8)
+                    onSecondary = Color(0xFF211608),
+                    onBackground = Color(0xFFF2DCAC),
+                    onSurface = Color(0xFFE7D4A3),
+                    onSurfaceVariant = Color(0xFFB9B79E),
+                    outline = Color(0xFFB7792F)
                 )
             ) {
                 Surface(

@@ -20,7 +20,6 @@ import androidx.compose.material.icons.rounded.VideocamOff
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -32,7 +31,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -103,21 +101,19 @@ fun EyeTrackingPanel(
     val cameraRunning = tracking != TrackingStatus.CameraOff &&
         tracking != TrackingStatus.Unavailable
 
-    Surface(
-        modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(22.dp),
-        color = MaterialTheme.colorScheme.surface
+    AncientSurface(
+        modifier = modifier.fillMaxWidth()
     ) {
         Row(
-            modifier = Modifier.padding(12.dp),
+            modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Box(
                 modifier = Modifier
                     .size(width = 72.dp, height = 96.dp)
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(Color(0xFF20313B)),
+                    .clip(RoundedCornerShape(4.dp))
+                    .background(TempleStoneDark),
                 contentAlignment = Alignment.Center
             ) {
                 if (cameraRunning) {
@@ -133,6 +129,7 @@ fun EyeTrackingPanel(
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     message.title,
+                    color = TempleGold,
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Bold
                 )
@@ -191,16 +188,16 @@ private fun EyeCameraPreview(
 private fun TiltIndicator(frame: StateFlow<BoardFrame>, modifier: Modifier = Modifier) {
     val boardFrame = frame.collectAsState()
     val ringColor = MaterialTheme.colorScheme.onSurfaceVariant
-    val activeColor = MaterialTheme.colorScheme.secondary
+    val activeColor = TempleGold
 
     Canvas(modifier) {
         val radius = size.minDimension / 2f
         val knobRadius = radius * 0.2f
         val tilt = boardFrame.value.tilt
         drawCircle(
-            ringColor.copy(alpha = 0.5f),
+            TempleBronze,
             radius - 1.dp.toPx(),
-            style = Stroke(1.5.dp.toPx())
+            style = Stroke(2.5.dp.toPx())
         )
         drawLine(
             ringColor.copy(alpha = 0.25f),

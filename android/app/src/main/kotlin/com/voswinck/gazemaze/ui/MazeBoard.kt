@@ -18,9 +18,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.dp
@@ -34,8 +36,7 @@ import kotlinx.coroutines.flow.StateFlow
 private const val BOARD_MARGIN = 0.14f
 
 private val FullTiltDrag = 72.dp
-private val WallColor = Color(0xFFB7C6CF)
-private val BallColors = listOf(Color(0xFFFFF1C9), Color(0xFFFFC857), Color(0xFFB07A12))
+private val BallColors = listOf(Color(0xFFFFF4BF), Color(0xFFF0C65A), Color(0xFF8F561C))
 
 private data class TouchStick(val origin: Offset, val finger: Offset)
 
@@ -53,7 +54,6 @@ fun MazeBoard(
     // Read inside the draw scope only, so a moving ball redraws without recomposing.
     val boardFrame = frame.collectAsState()
     var stick by remember { mutableStateOf<TouchStick?>(null) }
-    val boardColor = MaterialTheme.colorScheme.surface
     val goalColor = MaterialTheme.colorScheme.primary
 
     BoxWithConstraints(modifier, contentAlignment = Alignment.Center) {
@@ -91,21 +91,40 @@ fun MazeBoard(
             fun onBoard(point: Vec2) =
                 Offset((point.x + BOARD_MARGIN) * cellPx, (point.y + BOARD_MARGIN) * cellPx)
 
-            drawRoundRect(boardColor, cornerRadius = CornerRadius(cellPx * 0.18f))
+            val border = cellPx * BOARD_MARGIN
+            drawRoundRect(
+                color = TempleInk,
+                topLeft = Offset(border * 0.15f, border * 0.25f),
+                size = Size(size.width - border * 0.1f, size.height),
+                cornerRadius = CornerRadius(border * 0.55f)
+            )
+            drawRoundRect(
+                color = TempleBronzeDark,
+                topLeft = Offset.Zero,
+                size = Size(size.width - border * 0.1f, size.height - border * 0.1f),
+                cornerRadius = CornerRadius(border * 0.55f)
+            )
+            drawTempleFloor(tileSize = cellPx * 0.52f, alpha = 0.95f)
+            val rim = cellPx * 0.075f
+            drawRect(
+                color = TempleBronzeDark,
+                topLeft = Offset(rim * 0.45f, rim * 0.45f),
+                size = Size(size.width - rim * 0.9f, size.height - rim * 0.9f),
+                style = Stroke(rim * 1.4f)
+            )
+            drawRect(
+                color = TempleGold.copy(alpha = 0.9f),
+                topLeft = Offset(rim * 1.2f, rim * 1.2f),
+                size = Size(size.width - rim * 2.4f, size.height - rim * 2.4f),
+                style = Stroke(rim * 0.32f)
+            )
 
             val goal = onBoard(maze.goal)
             val goalRadius = BallPhysics.GOAL_RADIUS * cellPx
-            drawCircle(goalColor.copy(alpha = 0.16f), goalRadius, goal)
-            drawCircle(goalColor, goalRadius, goal, style = Stroke(cellPx * 0.05f))
+            drawGoalMedallion(goal, goalRadius, goalColor)
 
             for (wall in maze.walls) {
-                drawLine(
-                    color = WallColor,
-                    start = onBoard(wall.start),
-                    end = onBoard(wall.end),
-                    strokeWidth = 2 * BallPhysics.WALL_HALF_THICKNESS * cellPx,
-                    cap = StrokeCap.Round
-                )
+                drawStoneWall(onBoard(wall.start), onBoard(wall.end), cellPx)
             }
 
             val current = boardFrame.value
@@ -114,13 +133,18 @@ fun MazeBoard(
             if (current.tilt != Vec2.Zero) {
                 // Shows which way the board is tilted right where the player is looking.
                 drawLine(
-                    color = BallColors[1].copy(alpha = 0.55f),
+                    color = TempleGold.copy(alpha = 0.6f),
                     start = ball,
                     end = ball + Offset(current.tilt.x, current.tilt.y) * (cellPx * 0.75f),
                     strokeWidth = cellPx * 0.07f,
                     cap = StrokeCap.Round
                 )
             }
+            drawCircle(
+                color = TempleInk.copy(alpha = 0.55f),
+                radius = ballRadius * 1.08f,
+                center = ball + Offset(ballRadius * 0.18f, ballRadius * 0.3f)
+            )
             drawCircle(
                 brush = Brush.radialGradient(
                     colors = BallColors,
@@ -129,6 +153,23 @@ fun MazeBoard(
                 ),
                 radius = ballRadius,
                 center = ball
+            )
+            drawCircle(
+                TempleBronzeDark,
+                ballRadius,
+                ball,
+                style = Stroke(cellPx * 0.045f)
+            )
+            drawCircle(
+                TempleGold.copy(alpha = 0.85f),
+                ballRadius * 0.76f,
+                ball,
+                style = Stroke(cellPx * 0.018f)
+            )
+            drawCircle(
+                Color.White.copy(alpha = 0.75f),
+                ballRadius * 0.1f,
+                ball - Offset(ballRadius * 0.34f, ballRadius * 0.34f)
             )
 
             stick?.let { touch ->
@@ -145,5 +186,76 @@ fun MazeBoard(
                 drawCircle(Color.White.copy(alpha = 0.45f), 12.dp.toPx(), touch.origin + knob)
             }
         }
+    }
+}
+
+private fun DrawScope.drawStoneWall(start: Offset, end: Offset, cellSize: Float) {
+            val width = cellSize * 0.17f
+            val bevel = width * 0.42f
+
+            drawLine(
+                TempleInk.copy(alpha = 0.7f),
+                start + Offset(bevel, bevel * 1.5f),
+                end + Offset(bevel, bevel * 1.5f),
+                width * 1.9f,
+                StrokeCap.Butt
+            )
+            drawLine(TempleBronzeDark, start, end, width * 1.75f, StrokeCap.Butt)
+            drawLine(TempleStoneMid, start, end, width * 1.28f, StrokeCap.Butt)
+            drawLine(TempleStoneDark, start, end, width * 0.72f, StrokeCap.Butt)
+            drawLine(TempleStoneMid, start, end, width * 0.48f, StrokeCap.Butt)
+            drawLine(TempleStoneLight, start - Offset(bevel, bevel), end - Offset(bevel, bevel),
+                width * 0.28f, StrokeCap.Butt)
+
+            // The seam marks turn plain collision lines into dressed blocks.
+            val vector = end - start
+            val length = vector.getDistance()
+            if (length <= 0f) return
+            val direction = vector / length
+            val perpendicular = Offset(-direction.y, direction.x)
+            val spacing = (cellSize * 0.48f).coerceAtLeast(8f)
+            var distance = spacing
+            while (distance < length) {
+                val seam = start + direction * distance
+                drawLine(
+                    TempleInk.copy(alpha = 0.7f),
+                    seam - perpendicular * width * 0.52f,
+                    seam + perpendicular * width * 0.52f,
+                    2f.coerceAtMost(width * 0.14f),
+                    StrokeCap.Butt
+                )
+                drawLine(
+                    if ((distance / spacing).toInt() % 3 == 0) TemplePatina else TempleBronze,
+                    seam - perpendicular * width * 0.08f + direction * width * 0.03f,
+                    seam + perpendicular * width * 0.08f + direction * width * 0.03f,
+                    width * 0.045f,
+                    StrokeCap.Butt
+                )
+                distance += spacing
+            }
+}
+
+private fun DrawScope.drawGoalMedallion(centre: Offset, radius: Float, color: Color) {
+            drawCircle(TempleBronzeDark, radius * 1.28f, centre)
+            drawCircle(
+                color.copy(alpha = 0.18f),
+                radius * 1.05f,
+                centre
+            )
+            drawCircle(TempleGold, radius * 1.08f, centre, style = Stroke(radius * 0.12f))
+            drawCircle(color, radius * 0.78f, centre, style = Stroke(radius * 0.1f))
+            drawCircle(TempleInk.copy(alpha = 0.5f), radius * 0.5f, centre)
+
+            val dot = (radius * 0.12f).coerceAtLeast(2f)
+            for (index in 0 until 8) {
+                val angle = Math.PI.toFloat() * 2f * index / 8f
+                drawCircle(
+                    if (index % 2 == 0) TempleGold else color,
+                    dot,
+                    centre + Offset(
+                        kotlin.math.cos(angle) * radius,
+                        kotlin.math.sin(angle) * radius
+                    )
+                )
     }
 }

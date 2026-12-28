@@ -44,8 +44,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LifecycleResumeEffect
@@ -69,13 +73,27 @@ fun GameScreen(viewModel: GameViewModel) {
     }
 
     Box(Modifier.fillMaxSize()) {
+        AncientBackdrop()
         Scaffold(
-            containerColor = MaterialTheme.colorScheme.background,
+            containerColor = Color.Transparent,
             topBar = {
                 TopAppBar(
                     title = {
                         Column {
-                            Text("GazeMaze", fontWeight = FontWeight.ExtraBold)
+                            Text(
+                                "GAZEMAZE",
+                                color = TempleGold,
+                                fontFamily = FontFamily.Monospace,
+                                fontWeight = FontWeight.Black,
+                                letterSpacing = 2.sp,
+                                style = MaterialTheme.typography.titleLarge.copy(
+                                    shadow = Shadow(
+                                        color = TempleBronzeDark,
+                                        offset = androidx.compose.ui.geometry.Offset(3f, 4f),
+                                        blurRadius = 0f
+                                    )
+                                )
+                            )
                             Text(
                                 "Level ${state.levelNumber} of ${state.levelCount} · " +
                                     state.maze.name,
@@ -86,14 +104,22 @@ fun GameScreen(viewModel: GameViewModel) {
                     },
                     actions = {
                         IconButton(onClick = viewModel::restartLevel) {
-                            Icon(Icons.Rounded.Refresh, contentDescription = "Restart level")
+                            Icon(
+                                Icons.Rounded.Refresh,
+                                contentDescription = "Restart level",
+                                tint = TempleGold
+                            )
                         }
                         IconButton(onClick = viewModel::nextLevel) {
-                            Icon(Icons.Rounded.SkipNext, contentDescription = "Next level")
+                            Icon(
+                                Icons.Rounded.SkipNext,
+                                contentDescription = "Next level",
+                                tint = TempleGold
+                            )
                         }
                     },
                     colors = TopAppBarDefaults.topAppBarColors(
-                        containerColor = MaterialTheme.colorScheme.background
+                        containerColor = TempleInk.copy(alpha = 0.82f)
                     )
                 )
             }
@@ -135,8 +161,15 @@ fun GameScreen(viewModel: GameViewModel) {
         val isLastLevel = state.levelNumber == state.levelCount
         AlertDialog(
             onDismissRequest = {},
-            containerColor = MaterialTheme.colorScheme.surface,
-            title = { Text("Level complete") },
+            containerColor = TempleStoneDark,
+            title = {
+                Text(
+                    "LEVEL COMPLETE",
+                    color = TempleGold,
+                    fontFamily = FontFamily.Serif,
+                    fontWeight = FontWeight.Black
+                )
+            },
             text = { Text("${state.maze.name} solved in ${formatSeconds(state.elapsedTenths)}.") },
             confirmButton = {
                 TextButton(onClick = viewModel::nextLevel) {
@@ -182,6 +215,7 @@ private fun StatusRow(state: GameUiState) {
         Text(
             formatSeconds(state.elapsedTenths),
             style = MaterialTheme.typography.titleMedium,
+            color = TempleGold,
             fontWeight = FontWeight.Bold
         )
     }

@@ -36,6 +36,18 @@ front camera -> CameraX frame -> MediaPipe Face Landmarker -> iris position insi
   uploader that requests `INTERNET`; the manifest removes it, so camera frames cannot leave
   the device.
 
+## Visual style
+
+GazeMaze uses an original, procedural interpretation of late-DOS temple and masonry
+graphics: staggered blockwork, stone cracks, patina chips, bronze inlay, hard shadows,
+double-cut frames and a dark green/gold palette. All texture is drawn by Compose at runtime;
+there are no copied game sprites or bitmap tiles. This keeps the maze sharp at phone
+densities while preserving the pixel-built character.
+
+`TempleDecor.kt` owns the shared stone palette and frame primitives. `MazeBoard.kt` renders
+the dressed-stone walls, course seams and medallion goal so the decoration stays aligned
+with the physics geometry rather than being a static background.
+
 ## How to play
 
 1. Hold the phone upright at eye level, roughly 30 cm from your face, in even light.
@@ -77,7 +89,7 @@ Inside `com.voswinck.gazemaze`:
 | --- | --- |
 | `game` | `Maze` (parsed from an ASCII drawing), `Levels`, `BallPhysics` |
 | `gaze` | `EyeTracker` (CameraX), `FaceGazeDetector` (MediaPipe), `GazeEstimator`, `GazeCalibration`, `GazeSmoother` |
-| `ui` | `GameScreen`, `MazeBoard`, `EyeTrackingPanel`, `CalibrationOverlay` |
+| `ui` | `GameScreen`, `MazeBoard`, `EyeTrackingPanel`, `CalibrationOverlay`, `TempleDecor` |
 | root | `MainActivity`, `GameViewModel`, `Vec2` |
 
 ## Prerequisites
