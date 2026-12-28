@@ -1,0 +1,242 @@
+package com.voswinck.gazemaze.ui
+
+import android.Manifest
+import android.app.Activity
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.provider.Settings
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.SkipNext
+import androidx.compose.material.icons.rounded.TouchApp
+import androidx.compose.material.icons.rounded.Visibility
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.compose.LifecycleResumeEffect
+import com.voswinck.gazemaze.ControlSource
+import com.voswinck.gazemaze.GameUiState
+import com.voswinck.gazemaze.GameViewModel
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun GameScreen(viewModel: GameViewModel) {
+    val state by viewModel.uiState.collectAsState()
+    val camera = rememberCameraPermission()
+
+    LaunchedEffect(camera.isGranted) {
+        viewModel.setCameraEnabled(camera.isGranted)
+    }
+    LaunchedEffect(viewModel) {
+        while (true) {
+            withFrameNanos(viewModel::onFrame)
+        }
+    }
+
+    Box(Modifier.fillMaxSize()) {
+        Scaffold(
+            containerColor = MaterialTheme.colorScheme.background,
+            topBar = {
+                TopAppBar(
+                    title = {
+                        Column {
+                            Text("GazeMaze", fontWeight = FontWeight.ExtraBold)
+                            Text(
+                                "Level ${state.levelNumber} of ${state.levelCount} · " +
+                                    state.maze.name,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    },
+                    actions = {
+                        IconButton(onClick = viewModel::restartLevel) {
+                            Icon(Icons.Rounded.Refresh, contentDescription = "Restart level")
+                        }
+                        IconButton(onClick = viewModel::nextLevel) {
+                            Icon(Icons.Rounded.SkipNext, contentDescription = "Next level")
+                        }
+                    },
+                    colors = TopAppBarDefaults.topAppBarColors(
+                        containerColor = MaterialTheme.colorScheme.background
+                    )
+                )
+            }
+        ) { padding ->
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(padding)
+                    .padding(horizontal = 16.dp)
+            ) {
+                StatusRow(state)
+                MazeBoard(
+                    maze = state.maze,
+                    frame = viewModel.frame,
+                    onTouchTilt = viewModel::setTouchTilt,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f)
+                )
+                EyeTrackingPanel(
+                    tracking = state.tracking,
+                    isCalibrated = state.isCalibrated,
+                    frame = viewModel.frame,
+                    onGaze = { sample -> viewModel.onGaze(sample) },
+                    onTrackerFailure = viewModel::onTrackerFailure,
+                    onRequestCamera = camera.request,
+                    onCalibrate = viewModel::startCalibration,
+                    modifier = Modifier.padding(top = 12.dp, bottom = 16.dp)
+                )
+            }
+        }
+
+        state.calibration?.let { calibration ->
+            CalibrationOverlay(calibration, onCancel = viewModel::cancelCalibration)
+        }
+    }
+
+    if (state.isComplete) {
+        val isLastLevel = state.levelNumber == state.levelCount
+        AlertDialog(
+            onDismissRequest = {},
+            containerColor = MaterialTheme.colorScheme.surface,
+            title = { Text("Level complete") },
+            text = { Text("${state.maze.name} solved in ${formatSeconds(state.elapsedTenths)}.") },
+            confirmButton = {
+                TextButton(onClick = viewModel::nextLevel) {
+                    Text(if (isLastLevel) "Back to level 1" else "Next level")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = viewModel::restartLevel) {
+                    Text("Play again")
+                }
+            }
+        )
+    }
+}
+
+@Composable
+private fun StatusRow(state: GameUiState) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 10.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            val steeringWithEyes = state.controlSource == ControlSource.Eyes
+            Icon(
+                if (steeringWithEyes) Icons.Rounded.Visibility else Icons.Rounded.TouchApp,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(18.dp)
+            )
+            Spacer(Modifier.width(6.dp))
+            Text(
+                when (state.controlSource) {
+                    ControlSource.Eyes -> "Steering with your eyes"
+                    ControlSource.Touch -> "Steering by touch"
+                    ControlSource.None -> "Drag on the board to steer"
+                },
+                style = MaterialTheme.typography.labelLarge
+            )
+        }
+        Text(
+            formatSeconds(state.elapsedTenths),
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.Bold
+        )
+    }
+}
+
+private fun formatSeconds(tenths: Int): String = "%.1f s".format(tenths / 10f)
+
+private class CameraPermission(val isGranted: Boolean, val request: () -> Unit)
+
+/**
+ * Asks for the camera once when the game opens. [CameraPermission.request] asks again on the
+ * player's behalf and falls back to the app's settings page once Android stops showing the
+ * dialog.
+ */
+@Composable
+private fun rememberCameraPermission(): CameraPermission {
+    val context = LocalContext.current
+    fun isGranted() = ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) ==
+        PackageManager.PERMISSION_GRANTED
+
+    var granted by remember { mutableStateOf(isGranted()) }
+    var askedOnOpen by rememberSaveable { mutableStateOf(false) }
+    var askedByPlayer by remember { mutableStateOf(false) }
+
+    val launcher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { nowGranted ->
+        granted = nowGranted
+        val canAskAgain = (context as? Activity)
+            ?.shouldShowRequestPermissionRationale(Manifest.permission.CAMERA) ?: true
+        if (!nowGranted && askedByPlayer && !canAskAgain) {
+            context.startActivity(
+                Intent(
+                    Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                    Uri.fromParts("package", context.packageName, null)
+                )
+            )
+        }
+        askedByPlayer = false
+    }
+
+    LaunchedEffect(Unit) {
+        if (!granted && !askedOnOpen) {
+            askedOnOpen = true
+            launcher.launch(Manifest.permission.CAMERA)
+        }
+    }
+    // The permission can change while the player is in system settings.
+    LifecycleResumeEffect(Unit) {
+        granted = isGranted()
+        onPauseOrDispose {}
+    }
+
+    return CameraPermission(granted) {
+        askedByPlayer = true
+        launcher.launch(Manifest.permission.CAMERA)
+    }
+}

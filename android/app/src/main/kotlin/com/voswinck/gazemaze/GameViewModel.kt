@@ -1,0 +1,238 @@
+package com.voswinck.gazemaze
+
+import androidx.lifecycle.ViewModel
+import com.voswinck.gazemaze.game.BallPhysics
+import com.voswinck.gazemaze.game.BallState
+import com.voswinck.gazemaze.game.Levels
+import com.voswinck.gazemaze.game.Maze
+import com.voswinck.gazemaze.gaze.CalibrationSession
+import com.voswinck.gazemaze.gaze.CalibrationTarget
+import com.voswinck.gazemaze.gaze.GazeCalibration
+import com.voswinck.gazemaze.gaze.GazeSample
+import com.voswinck.gazemaze.gaze.GazeSmoother
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+
+enum class TrackingStatus { CameraOff, Starting, NoFace, Tracking, Unavailable }
+
+enum class ControlSource { None, Touch, Eyes }
+
+data class CalibrationUiState(
+    val target: CalibrationTarget,
+    val targetNumber: Int,
+    val targetCount: Int,
+    val progress: Float,
+    val eyesVisible: Boolean
+)
+
+data class GameUiState(
+    val levelNumber: Int,
+    val levelCount: Int,
+    val maze: Maze,
+    val tracking: TrackingStatus = TrackingStatus.CameraOff,
+    val isCalibrated: Boolean = false,
+    val calibration: CalibrationUiState? = null,
+    val controlSource: ControlSource = ControlSource.None,
+    val elapsedTenths: Int = 0,
+    val isComplete: Boolean = false
+)
+
+/** The part of the game that changes on every display frame. */
+data class BoardFrame(val ball: Vec2, val tilt: Vec2 = Vec2.Zero)
+
+class GameViewModel : ViewModel() {
+    private class TimedGaze(val sample: GazeSample?, val timeNanos: Long)
+
+    private var levelIndex = 0
+    private var ball = BallState(Levels.all[levelIndex].start)
+    private var elapsedSeconds = 0f
+    private var timerRunning = false
+    private var lastFrameNanos = 0L
+
+    private var touchTilt: Vec2? = null
+    private var cameraEnabled = false
+    private var calibration: GazeCalibration? = null
+    private var calibrationSession: CalibrationSession? = null
+    private val smoother = GazeSmoother()
+    private var steadyGaze: GazeSample? = null
+    private var steadyGazeNanos = 0L
+    private var processedGaze: TimedGaze? = null
+
+    // Written by the camera thread, read by the frame loop.
+    @Volatile
+    private var latestGaze: TimedGaze? = null
+
+    @Volatile
+    private var trackerFailed = false
+
+    private val _uiState = MutableStateFlow(
+        GameUiState(
+            levelNumber = 1,
+            levelCount = Levels.all.size,
+            maze = Levels.all[levelIndex]
+        )
+    )
+    val uiState: StateFlow<GameUiState> = _uiState.asStateFlow()
+
+    private val _frame = MutableStateFlow(BoardFrame(ball.position))
+    val frame: StateFlow<BoardFrame> = _frame.asStateFlow()
+
+    /** Called for every analysed camera frame; safe to call from any thread. */
+    fun onGaze(sample: GazeSample?, timeNanos: Long = System.nanoTime()) {
+        latestGaze = TimedGaze(sample, timeNanos)
+    }
+
+    fun onTrackerFailure() {
+        trackerFailed = true
+    }
+
+    fun setCameraEnabled(enabled: Boolean) {
+        cameraEnabled = enabled
+        if (enabled) {
+            trackerFailed = false
+        } else {
+            latestGaze = null
+        }
+    }
+
+    /** [tilt] is the finger's drag as a fraction of a full deflection, or null on release. */
+    fun setTouchTilt(tilt: Vec2?) {
+        touchTilt = tilt?.clampLength(1f)
+    }
+
+    fun startCalibration() {
+        if (_uiState.value.tracking == TrackingStatus.Tracking) {
+            calibrationSession = CalibrationSession()
+        }
+    }
+
+    fun cancelCalibration() {
+        calibrationSession = null
+    }
+
+    fun restartLevel() = loadLevel(levelIndex)
+
+    fun nextLevel() = loadLevel((levelIndex + 1) % Levels.all.size)
+
+    /** Advances the game to [frameNanos], a timestamp on the [System.nanoTime] clock. */
+    fun onFrame(frameNanos: Long) {
+        val seconds = if (lastFrameNanos == 0L) 0f else (frameNanos - lastFrameNanos) / 1e9f
+        lastFrameNanos = frameNanos
+
+        val gaze = latestGaze
+        val newSample = takeNewSample(gaze, frameNanos)
+        val tracking = trackingStatus(gaze, frameNanos)
+        val eyesSteady = steadyGaze != null
+
+        val session = calibrationSession
+        if (session != null) {
+            session.advance(seconds, eyesSteady, newSample)?.let { finished ->
+                calibration = finished
+                calibrationSession = null
+            }
+        }
+        val calibrating = calibrationSession != null
+        val complete = _uiState.value.isComplete
+
+        val touch = touchTilt
+        val eyeTilt = calibration?.let { mapping -> steadyGaze?.let(mapping::normalize) }
+        val (tilt, source) = when {
+            calibrating || complete -> Vec2.Zero to ControlSource.None
+            touch != null -> touch.withDeadZone(TOUCH_DEAD_ZONE) to ControlSource.Touch
+            eyeTilt != null -> eyeTilt.withDeadZone(GAZE_DEAD_ZONE) to ControlSource.Eyes
+            else -> Vec2.Zero to ControlSource.None
+        }
+
+        var reachedGoal = false
+        if (!calibrating && !complete) {
+            if (tilt != Vec2.Zero) {
+                timerRunning = true
+            }
+            if (timerRunning) {
+                elapsedSeconds += seconds
+            }
+            ball = BallPhysics.step(_uiState.value.maze, ball, tilt, seconds)
+            reachedGoal = BallPhysics.isAtGoal(_uiState.value.maze, ball.position)
+        }
+
+        _frame.value = BoardFrame(ball.position, tilt)
+        _uiState.update {
+            it.copy(
+                tracking = tracking,
+                isCalibrated = calibration != null,
+                calibration = calibrationSession?.let { running ->
+                    CalibrationUiState(
+                        target = running.target,
+                        targetNumber = running.targetNumber,
+                        targetCount = running.targetCount,
+                        progress = running.progress,
+                        eyesVisible = eyesSteady
+                    )
+                },
+                controlSource = source,
+                elapsedTenths = (elapsedSeconds * 10f).toInt(),
+                isComplete = complete || reachedGoal
+            )
+        }
+    }
+
+    /**
+     * Folds a camera measurement that has not been seen yet into the smoothed gaze and returns
+     * it. Blinks are skipped, and the smoothed gaze expires when the eyes stay out of sight.
+     */
+    private fun takeNewSample(gaze: TimedGaze?, nowNanos: Long): GazeSample? {
+        var newSample: GazeSample? = null
+        if (gaze !== processedGaze) {
+            processedGaze = gaze
+            val sample = gaze?.sample
+            val blinkOpenness = calibration?.blinkOpenness
+                ?: GazeCalibration.DEFAULT_BLINK_OPENNESS
+            if (sample != null && sample.eyeOpenness >= blinkOpenness) {
+                steadyGaze = smoother.update(sample, gaze.timeNanos)
+                steadyGazeNanos = gaze.timeNanos
+                newSample = sample
+            }
+        }
+        if (steadyGaze != null && nowNanos - steadyGazeNanos > GAZE_HOLD_NANOS) {
+            steadyGaze = null
+            smoother.reset()
+        }
+        return newSample
+    }
+
+    private fun trackingStatus(gaze: TimedGaze?, nowNanos: Long): TrackingStatus = when {
+        !cameraEnabled -> TrackingStatus.CameraOff
+        trackerFailed -> TrackingStatus.Unavailable
+        gaze == null || nowNanos - gaze.timeNanos > CAMERA_STALL_NANOS -> TrackingStatus.Starting
+        gaze.sample == null -> TrackingStatus.NoFace
+        else -> TrackingStatus.Tracking
+    }
+
+    private fun loadLevel(index: Int) {
+        levelIndex = index
+        val maze = Levels.all[index]
+        ball = BallState(maze.start)
+        elapsedSeconds = 0f
+        timerRunning = false
+        _frame.value = BoardFrame(ball.position)
+        _uiState.update {
+            it.copy(
+                levelNumber = index + 1,
+                maze = maze,
+                elapsedTenths = 0,
+                isComplete = false
+            )
+        }
+    }
+
+    private companion object {
+        const val GAZE_DEAD_ZONE = 0.25f
+        const val TOUCH_DEAD_ZONE = 0.08f
+
+        /** How long the last gaze keeps steering through a blink or a dropped frame. */
+        const val GAZE_HOLD_NANOS = 400_000_000L
+        const val CAMERA_STALL_NANOS = 1_500_000_000L
+    }
+}
