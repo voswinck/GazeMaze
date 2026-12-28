@@ -5,10 +5,6 @@ camera watches your irises, and looking left, right, up or down tilts the board 
 rolls that way. There is no backend: everything, including the face-tracking model, runs on
 the device.
 
-The app was derived from the Android client of
-[StreamRank](https://github.com/voswinck/StreamRank) and keeps its toolchain and
-conventions (Kotlin, Jetpack Compose, Material 3, a `ViewModel` exposing `StateFlow`).
-
 ## How it works
 
 ```text
