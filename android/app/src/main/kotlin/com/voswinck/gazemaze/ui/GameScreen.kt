@@ -2,10 +2,12 @@ package com.voswinck.gazemaze.ui
 
 import android.Manifest
 import android.app.Activity
+import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.provider.Settings
+import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -19,6 +21,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.TouchApp
@@ -62,6 +65,7 @@ import com.voswinck.gazemaze.GameViewModel
 fun GameScreen(viewModel: GameViewModel, askForCameraOnOpen: Boolean = true) {
     val state by viewModel.uiState.collectAsState()
     val camera = rememberCameraPermission(askForCameraOnOpen)
+    val context = LocalContext.current
 
     LaunchedEffect(camera.isGranted) {
         viewModel.setCameraEnabled(camera.isGranted)
@@ -114,6 +118,30 @@ fun GameScreen(viewModel: GameViewModel, askForCameraOnOpen: Boolean = true) {
                             Icon(
                                 Icons.Rounded.SkipNext,
                                 contentDescription = "Next level",
+                                tint = TempleGold
+                            )
+                        }
+                        IconButton(
+                            onClick = {
+                                try {
+                                    context.startActivity(
+                                        Intent(
+                                            Intent.ACTION_VIEW,
+                                            Uri.parse("https://voswinck.github.io/GazeMaze/privacy-policy.html")
+                                        )
+                                    )
+                                } catch (e: ActivityNotFoundException) {
+                                    Toast.makeText(
+                                        context,
+                                        "No browser available to open the privacy policy.",
+                                        Toast.LENGTH_LONG
+                                    ).show()
+                                }
+                            }
+                        ) {
+                            Icon(
+                                Icons.Rounded.Info,
+                                contentDescription = "Privacy policy",
                                 tint = TempleGold
                             )
                         }
