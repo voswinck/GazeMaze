@@ -36,13 +36,16 @@ front camera -> CameraX frame -> MediaPipe Face Landmarker -> iris position insi
 
 GazeMaze uses an original, procedural interpretation of late-DOS temple and masonry
 graphics: staggered blockwork, stone cracks, patina chips, bronze inlay, hard shadows,
-double-cut frames and a dark green/gold palette. All texture is drawn by Compose at runtime;
-there are no copied game sprites or bitmap tiles. This keeps the maze sharp at phone
-densities while preserving the pixel-built character.
+double-cut frames and a dark green/gold palette. Gameplay textures are drawn by Compose at
+runtime rather than using bitmap tiles, keeping the maze sharp at phone densities.
 
 `TempleDecor.kt` owns the shared stone palette and frame primitives. `MazeBoard.kt` renders
 the dressed-stone walls, course seams and medallion goal so the decoration stays aligned
 with the physics geometry rather than being a static background.
+
+The opening screen and launcher icon share generated artwork of a dimensional eye emerging
+from an overgrown stone labyrinth. The splash fades into the first playable level after its
+title and creator credit.
 
 ## How to play
 
@@ -63,7 +66,7 @@ camera is coarse. Two harder levels follow; the skip button in the top bar switc
 - Kotlin coroutines and Flow
 - CameraX 1.4 (preview and image analysis)
 - MediaPipe Tasks Vision 0.10 (Face Landmarker, CPU)
-- Gradle 8.10, Android Gradle Plugin 8.7
+- Gradle 8.11, Android Gradle Plugin 8.10
 
 ## Repository layout
 
@@ -91,7 +94,7 @@ Inside `com.voswinck.gazemaze`:
 ## Prerequisites
 
 - JDK 17
-- Android SDK Platform 35 and Build Tools 34
+- Android SDK Platform 36 and Build Tools 35
 - For the emulator: the system image
   `system-images;android-35;google_apis_playstore;x86_64`
 - Android Studio Ladybug or newer (optional)
@@ -130,7 +133,7 @@ Eye tracking is best judged on a real device. Enable USB debugging, connect the 
 run:
 
 ```powershell
-.\android\gradlew.bat -p .\android installDebug
+.\android\h
 ```
 
 Or open the `android` directory in Android Studio and run `app`.
@@ -147,15 +150,28 @@ Unit tests cover maze parsing and solvability of every level, ball collisions, t
 geometry, calibration, and the view model's steering rules. They run on the JVM and need no
 device.
 
-A signed, minified release build needs a keystore:
+A signed, minified release bundle for Google Play needs an upload keystore. Keep the
+keystore and its passwords outside the repository and back them up securely:
 
 ```powershell
 $env:GAZEMAZE_KEYSTORE = "C:\secure\gazemaze-upload.jks"
 $env:GAZEMAZE_KEYSTORE_PASSWORD = "<store-password>"
 $env:GAZEMAZE_KEY_ALIAS = "<key-alias>"
 $env:GAZEMAZE_KEY_PASSWORD = "<key-password>"
-.\android\gradlew.bat -p .\android assembleRelease
+.\android\gradlew.bat -p .\android bundleRelease
 ```
+
+The upload bundle is written to
+`android/app/build/outputs/bundle/release/app-release.aab`. Configure Play App Signing
+in Play Console and use the same upload key for subsequent releases. Increase
+`versionCode` for every uploaded release.
+
+Before submitting, complete the Play Console app setup, including the store listing,
+content rating, privacy policy and Data safety declaration. Review the camera and data
+handling of the actual release and its dependencies when completing these declarations.
+Test the signed build on real devices, including eye tracking and touch fallback.
+New personal developer accounts may need a closed test before production access; check
+the current requirements in Play Console.
 
 ## Adding a level
 

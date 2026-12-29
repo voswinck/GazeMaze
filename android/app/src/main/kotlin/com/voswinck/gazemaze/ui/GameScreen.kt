@@ -59,9 +59,9 @@ import com.voswinck.gazemaze.GameViewModel
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun GameScreen(viewModel: GameViewModel) {
+fun GameScreen(viewModel: GameViewModel, askForCameraOnOpen: Boolean = true) {
     val state by viewModel.uiState.collectAsState()
-    val camera = rememberCameraPermission()
+    val camera = rememberCameraPermission(askForCameraOnOpen)
 
     LaunchedEffect(camera.isGranted) {
         viewModel.setCameraEnabled(camera.isGranted)
@@ -231,7 +231,7 @@ private class CameraPermission(val isGranted: Boolean, val request: () -> Unit)
  * dialog.
  */
 @Composable
-private fun rememberCameraPermission(): CameraPermission {
+private fun rememberCameraPermission(askOnOpen: Boolean): CameraPermission {
     val context = LocalContext.current
     fun isGranted() = ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) ==
         PackageManager.PERMISSION_GRANTED
@@ -257,8 +257,8 @@ private fun rememberCameraPermission(): CameraPermission {
         askedByPlayer = false
     }
 
-    LaunchedEffect(Unit) {
-        if (!granted && !askedOnOpen) {
+    LaunchedEffect(askOnOpen) {
+        if (askOnOpen && !granted && !askedOnOpen) {
             askedOnOpen = true
             launcher.launch(Manifest.permission.CAMERA)
         }
