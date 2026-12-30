@@ -11,6 +11,9 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import kotlin.math.roundToInt
 
@@ -20,8 +23,14 @@ val TempleStoneLight = Color(0xFF81747A)
 val TempleBronzeDark = Color(0xFF513918)
 val TempleBronze = Color(0xFFB7792F)
 val TempleGold = Color(0xFFF0C65A)
+val TempleWine = Color(0xFFD6A09A)
 val TemplePatina = Color(0xFF3DAA86)
 val TempleInk = Color(0xFF100D12)
+
+val GazeMazeTitle = buildAnnotatedString {
+    withStyle(SpanStyle(color = TempleWine)) { append("GAZE") }
+    withStyle(SpanStyle(color = TempleGold)) { append(" MAZE") }
+}
 
 /**
  * A full-screen, procedural temple-wall texture. It uses hard pixel steps and two-tone

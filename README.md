@@ -48,7 +48,8 @@ with the physics geometry rather than being a static background.
 
 The opening screen and launcher icon share generated artwork of a dimensional eye emerging
 from an overgrown stone labyrinth. The splash fades into the first playable level after its
-title and creator credit.
+title and creator credit. Both screens display the shadow-free title **GAZE MAZE**, with
+**GAZE** in a slightly darker wine tint and **MAZE** in gold.
 
 ## How to play
 

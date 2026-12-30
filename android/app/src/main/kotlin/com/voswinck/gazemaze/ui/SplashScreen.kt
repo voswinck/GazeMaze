@@ -79,17 +79,13 @@ fun SplashScreen(modifier: Modifier = Modifier) {
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 Text(
-                    text = "Gaze Maze",
-                    color = Color(0xFFF4E4BD),
+                    text = GazeMazeTitle,
                     fontFamily = FontFamily.Serif,
                     fontWeight = FontWeight.Bold,
                     letterSpacing = 3.sp,
                     fontSize = 42.sp,
                     lineHeight = 48.sp,
-                    textAlign = TextAlign.Center,
-                    style = androidx.compose.ui.text.TextStyle(
-                        shadow = Shadow(Color.Black, Offset(0f, 3f), 12f)
-                    )
+                    textAlign = TextAlign.Center
                 )
                 Text(
                     text = "Created by Till Voswinckel",

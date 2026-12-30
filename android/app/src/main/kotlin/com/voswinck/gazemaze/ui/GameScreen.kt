@@ -48,7 +48,6 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.font.FontFamily
@@ -85,18 +84,11 @@ fun GameScreen(viewModel: GameViewModel, askForCameraOnOpen: Boolean = true) {
                     title = {
                         Column {
                             Text(
-                                "GAZEMAZE",
-                                color = TempleGold,
+                                GazeMazeTitle,
                                 fontFamily = FontFamily.Monospace,
                                 fontWeight = FontWeight.Black,
                                 letterSpacing = 2.sp,
-                                style = MaterialTheme.typography.titleLarge.copy(
-                                    shadow = Shadow(
-                                        color = TempleBronzeDark,
-                                        offset = androidx.compose.ui.geometry.Offset(3f, 4f),
-                                        blurRadius = 0f
-                                    )
-                                )
+                                style = MaterialTheme.typography.titleLarge
                             )
                             Text(
                                 "Level ${state.levelNumber} of ${state.levelCount} · " +
