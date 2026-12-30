@@ -37,7 +37,10 @@ front camera -> CameraX frame -> MediaPipe Face Landmarker -> iris position insi
 GazeMaze uses an original, procedural interpretation of late-DOS temple and masonry
 graphics: staggered blockwork, stone cracks, patina chips, bronze inlay, hard shadows,
 double-cut frames and a dark green/gold palette. Gameplay textures are drawn by Compose at
-runtime rather than using bitmap tiles, keeping the maze sharp at phone densities.
+runtime rather than using bitmap tiles, keeping the maze sharp at phone densities. The
+compact eye-control panel has a square, eye-following camera monitor with green phosphor,
+scanlines and subtle signal distortion. These effects only affect the preview; eye tracking
+still uses the full-resolution camera frame.
 
 `TempleDecor.kt` owns the shared stone palette and frame primitives. `MazeBoard.kt` renders
 the dressed-stone walls, course seams and medallion goal so the decoration stays aligned
@@ -50,7 +53,7 @@ title and creator credit.
 ## How to play
 
 1. Hold the phone upright at eye level, roughly 30 cm from your face, in even light.
-2. Allow camera access. The small preview shows what the tracker sees.
+2. Allow camera access. The small monitor zooms in on your eyes once they are detected.
 3. Tap **Calibrate eyes** and follow the dot with your eyes only. Keep your head still.
 4. Look towards an edge of the screen to roll the ball that way; look back at the centre
    to let it coast to a stop. The line on the ball and the dial in the bottom corner show
@@ -64,7 +67,7 @@ camera is coarse. Two harder levels follow; the skip button in the top bar switc
 
 - Kotlin 2.1, Jetpack Compose, Material 3
 - Kotlin coroutines and Flow
-- CameraX 1.4 (preview and image analysis)
+- CameraX 1.4 (camera frame analysis)
 - MediaPipe Tasks Vision 0.10 (Face Landmarker, CPU)
 - Gradle 8.11, Android Gradle Plugin 8.10
 

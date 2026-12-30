@@ -16,6 +16,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -67,6 +68,7 @@ fun MazeBoard(
                     width = cell * (maze.columns + 2 * BOARD_MARGIN),
                     height = cell * (maze.rows + 2 * BOARD_MARGIN)
                 )
+                .clipToBounds()
                 .pointerInput(onTouchTilt) {
                     val fullTilt = FullTiltDrag.toPx()
                     awaitEachGesture {

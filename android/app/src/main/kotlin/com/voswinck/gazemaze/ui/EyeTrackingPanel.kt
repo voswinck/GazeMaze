@@ -1,6 +1,5 @@
 package com.voswinck.gazemaze.ui
 
-import androidx.camera.view.PreviewView
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -8,10 +7,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -25,17 +22,29 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.ColorMatrix
+import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.ui.unit.IntSize
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.voswinck.gazemaze.BoardFrame
 import com.voswinck.gazemaze.TrackingStatus
@@ -85,7 +94,7 @@ fun EyeTrackingPanel(
         TrackingStatus.Tracking -> if (isCalibrated) {
             TrackingMessage(
                 "Eye control is on",
-                "Keep your head still and look where the ball should roll.",
+                "Hold still. Look where the ball should roll.",
                 "Recalibrate",
                 onCalibrate
             )
@@ -106,12 +115,12 @@ fun EyeTrackingPanel(
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Box(
                 modifier = Modifier
-                    .size(width = 72.dp, height = 96.dp)
+                    .size(56.dp)
                     .clip(RoundedCornerShape(4.dp))
                     .background(TempleStoneDark),
                 contentAlignment = Alignment.Center
@@ -139,16 +148,15 @@ fun EyeTrackingPanel(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 if (message.action != null) {
-                    Spacer(Modifier.height(6.dp))
                     FilledTonalButton(
                         onClick = message.onAction,
-                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp)
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 2.dp)
                     ) {
                         Text(message.action)
                     }
                 }
             }
-            TiltIndicator(frame, Modifier.size(56.dp))
+            TiltIndicator(frame, Modifier.size(40.dp))
         }
     }
 }
@@ -164,23 +172,82 @@ private fun EyeCameraPreview(
     val lifecycleOwner = LocalLifecycleOwner.current
     val currentOnGaze by rememberUpdatedState(onGaze)
     val currentOnFailure by rememberUpdatedState(onFailure)
-    val previewView = remember {
-        PreviewView(context).apply {
-            // A TextureView, unlike the default SurfaceView, respects the rounded clip.
-            implementationMode = PreviewView.ImplementationMode.COMPATIBLE
-            scaleType = PreviewView.ScaleType.FILL_CENTER
-        }
-    }
+    var preview by remember { mutableStateOf<ImageBitmap?>(null) }
     DisposableEffect(lifecycleOwner) {
         val tracker = EyeTracker(
             context = context,
             onGaze = { sample -> currentOnGaze(sample) },
-            onFailure = { currentOnFailure() }
+            onFailure = { currentOnFailure() },
+            onPreview = { preview = it.asImageBitmap() }
         )
-        tracker.start(lifecycleOwner, previewView)
+        tracker.start(lifecycleOwner)
         onDispose { tracker.stop() }
     }
-    AndroidView(factory = { previewView }, modifier = modifier)
+    val phosphor = remember {
+        ColorFilter.colorMatrix(ColorMatrix(floatArrayOf(
+            0.06f, 0.12f, 0.02f, 0f, 0f,
+            0.30f, 0.59f, 0.11f, 0f, 12f,
+            0.12f, 0.24f, 0.04f, 0f, 0f,
+            0f, 0f, 0f, 1f, 0f
+        )))
+    }
+    Canvas(modifier) {
+        drawRect(Color(0xFF031409))
+        preview?.let { image ->
+            val destination = IntSize(size.width.toInt(), size.height.toInt())
+            drawImage(
+                image, dstSize = destination,
+                colorFilter = phosphor, filterQuality = FilterQuality.None
+            )
+            // Offset a few narrow bands to suggest an imperfect analogue video link.
+            for (fraction in listOf(0.23f, 0.68f)) {
+                val y = size.height * fraction
+                clipRect(top = y, bottom = y + 2.dp.toPx()) {
+                    translate(left = 2.dp.toPx()) {
+                        drawImage(
+                            image, dstSize = destination,
+                            colorFilter = phosphor, filterQuality = FilterQuality.None
+                        )
+                    }
+                }
+            }
+        }
+        val scanline = 3.dp.toPx()
+        var y = 0f
+        while (y < size.height) {
+            drawRect(
+                Color.Black.copy(alpha = 0.4f),
+                Offset(0f, y), Size(size.width, 1.dp.toPx())
+            )
+            y += scanline
+        }
+        drawRect(Brush.radialGradient(
+            listOf(Color.Transparent, Color.Black.copy(alpha = 0.5f)),
+            radius = size.minDimension * 0.7f
+        ))
+        val inset = 3.dp.toPx()
+        val arm = 7.dp.toPx()
+        for (x in listOf(inset, size.width - inset)) {
+            for (edgeY in listOf(inset, size.height - inset)) {
+                drawLine(
+                    TemplePatina, Offset(x, edgeY),
+                    Offset(x + if (x < center.x) arm else -arm, edgeY)
+                )
+                drawLine(
+                    TemplePatina, Offset(x, edgeY),
+                    Offset(x, edgeY + if (edgeY < center.y) arm else -arm)
+                )
+            }
+        }
+        drawLine(
+            TemplePatina.copy(alpha = 0.6f),
+            Offset(center.x - inset, center.y), Offset(center.x + inset, center.y)
+        )
+        drawLine(
+            TemplePatina.copy(alpha = 0.6f),
+            Offset(center.x, center.y - inset), Offset(center.x, center.y + inset)
+        )
+    }
 }
 
 /** A small joystick dial showing the direction and strength of the current tilt. */

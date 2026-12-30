@@ -92,8 +92,20 @@ fun SplashScreen(modifier: Modifier = Modifier) {
                     )
                 )
                 Text(
-                    text = "created by Till Voswinckel",
+                    text = "Created by Till Voswinckel",
                     modifier = Modifier.padding(top = 8.dp),
+                    color = Color(0xFFE0D9C6),
+                    fontFamily = FontFamily.Serif,
+                    letterSpacing = 0.6.sp,
+                    fontSize = 14.sp,
+                    textAlign = TextAlign.Center,
+                    style = androidx.compose.ui.text.TextStyle(
+                        shadow = Shadow(Color.Black, Offset(0f, 2f), 8f)
+                    )
+                )
+                Text(
+                    text = "Idea by Christian Rothaar",
+                    modifier = Modifier.padding(top = 7.dp),
                     color = Color(0xFFE0D9C6),
                     fontFamily = FontFamily.Serif,
                     letterSpacing = 0.6.sp,

@@ -1,9 +1,8 @@
 package com.voswinck.gazemaze.gaze
 
 import android.content.Context
-import android.graphics.Bitmap
 import android.os.SystemClock
-import com.google.mediapipe.framework.image.BitmapImageBuilder
+import com.google.mediapipe.framework.image.MPImage
 import com.google.mediapipe.tasks.core.BaseOptions
 import com.google.mediapipe.tasks.core.Delegate
 import com.google.mediapipe.tasks.vision.core.RunningMode
@@ -11,6 +10,8 @@ import com.google.mediapipe.tasks.vision.facelandmarker.FaceLandmarker
 import com.voswinck.gazemaze.Vec2
 import java.io.Closeable
 import kotlin.math.max
+
+data class FaceGazeDetection(val gaze: GazeSample?, val eyeCrop: EyePreviewCrop)
 
 /**
  * Finds a face in consecutive video frames and measures where its eyes point. The landmark
@@ -32,13 +33,12 @@ class FaceGazeDetector(context: Context) : Closeable {
     )
     private var lastTimestampMillis = 0L
 
-    /** [frame] must show the face upright. Returns null when no face is found. */
-    fun detect(frame: Bitmap): GazeSample? {
+    /** [frame] must show the face upright and remains owned by the caller. */
+    fun detect(frame: MPImage): FaceGazeDetection? {
         // The landmarker rejects timestamps that do not increase.
         val timestamp = max(SystemClock.uptimeMillis(), lastTimestampMillis + 1)
         lastTimestampMillis = timestamp
-        val face = BitmapImageBuilder(frame).build()
-            .use { landmarker.detectForVideo(it, timestamp) }
+        val face = landmarker.detectForVideo(frame, timestamp)
             .faceLandmarks()
             .firstOrNull()
         if (face == null || face.size < GazeEstimator.LANDMARK_COUNT) {
@@ -46,9 +46,15 @@ class FaceGazeDetector(context: Context) : Closeable {
         }
         val width = frame.width.toFloat()
         val height = frame.height.toFloat()
-        return GazeEstimator.estimate { index ->
+        val landmarkAt = { index: Int ->
             Vec2(face[index].x() * width, face[index].y() * height)
         }
+        return FaceGazeDetection(
+            gaze = GazeEstimator.estimate(landmarkAt),
+            eyeCrop = EyePreviewCrop.aroundEyes(
+                frame.width, frame.height, landmarkAt(33), landmarkAt(263)
+            )
+        )
     }
 
     override fun close() = landmarker.close()

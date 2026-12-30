@@ -2,19 +2,21 @@ package com.voswinck.gazemaze.gaze
 
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.graphics.Matrix
+import android.graphics.Rect
 import android.util.Log
 import android.util.Size
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.ImageProxy
-import androidx.camera.core.Preview
 import androidx.camera.core.resolutionselector.ResolutionSelector
 import androidx.camera.core.resolutionselector.ResolutionStrategy
 import androidx.camera.lifecycle.ProcessCameraProvider
-import androidx.camera.view.PreviewView
 import androidx.core.content.ContextCompat
+import androidx.core.graphics.createBitmap
 import androidx.lifecycle.LifecycleOwner
+import com.google.mediapipe.framework.image.BitmapImageBuilder
 import java.util.concurrent.Executors
 
 /**
@@ -24,7 +26,8 @@ import java.util.concurrent.Executors
 class EyeTracker(
     context: Context,
     private val onGaze: (GazeSample?) -> Unit,
-    private val onFailure: (Throwable) -> Unit
+    private val onFailure: (Throwable) -> Unit,
+    private val onPreview: (Bitmap) -> Unit
 ) {
     private val appContext = context.applicationContext
     private val analysisExecutor = Executors.newSingleThreadExecutor()
@@ -36,7 +39,7 @@ class EyeTracker(
     @Volatile
     private var stopped = false
 
-    fun start(lifecycleOwner: LifecycleOwner, previewView: PreviewView) {
+    fun start(lifecycleOwner: LifecycleOwner) {
         val providerFuture = ProcessCameraProvider.getInstance(appContext)
         providerFuture.addListener({
             if (stopped) {
@@ -44,8 +47,6 @@ class EyeTracker(
             }
             try {
                 val provider = providerFuture.get()
-                val preview = Preview.Builder().build()
-                preview.surfaceProvider = previewView.surfaceProvider
                 val analysis = ImageAnalysis.Builder()
                     .setResolutionSelector(
                         ResolutionSelector.Builder()
@@ -64,7 +65,6 @@ class EyeTracker(
                 provider.bindToLifecycle(
                     lifecycleOwner,
                     CameraSelector.DEFAULT_FRONT_CAMERA,
-                    preview,
                     analysis
                 )
                 cameraProvider = provider
@@ -112,7 +112,32 @@ class EyeTracker(
         )
         try {
             val faceDetector = detector ?: FaceGazeDetector(appContext).also { detector = it }
-            return faceDetector.detect(upright)
+            // MPImage closes its bitmap, so keep it alive until the crop has been drawn.
+            return BitmapImageBuilder(upright).build().use { image ->
+                val detection = faceDetector.detect(image)
+                val fallbackSide = minOf(upright.width, upright.height)
+                val crop = detection?.eyeCrop ?: EyePreviewCrop(
+                    (upright.width - fallbackSide) / 2,
+                    (upright.height - fallbackSide) / 2,
+                    fallbackSide
+                )
+                // Only the monitor is cropped and pixelated; detection uses the full frame.
+                val thumbnail = createBitmap(96, 96)
+                Canvas(thumbnail).drawBitmap(
+                    upright,
+                    Rect(crop.left, crop.top, crop.left + crop.side, crop.top + crop.side),
+                    Rect(0, 0, thumbnail.width, thumbnail.height),
+                    null
+                )
+                ContextCompat.getMainExecutor(appContext).execute {
+                    if (!stopped) {
+                        onPreview(thumbnail)
+                    } else {
+                        thumbnail.recycle()
+                    }
+                }
+                detection?.gaze
+            }
         } finally {
             upright.recycle()
             sensorBitmap.recycle()
