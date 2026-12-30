@@ -14,6 +14,13 @@ class GazeCalibrationTest {
     private val right = sample(0.09f, 0.05f)
     private val up = sample(0.01f, 0.01f)
     private val down = sample(0.01f, 0.15f, openness = 0.2f)
+    private val targets = mapOf(
+        CalibrationTarget.Centre to centre,
+        CalibrationTarget.Left to left,
+        CalibrationTarget.Right to right,
+        CalibrationTarget.Up to up,
+        CalibrationTarget.Down to down
+    )
 
     @Test
     fun calibratedTargetsMapToFullDeflection() {
@@ -71,13 +78,6 @@ class GazeCalibrationTest {
     @Test
     fun sessionMeasuresEveryTargetAndIgnoresTimeWithoutEyes() {
         val session = CalibrationSession()
-        val targets = mapOf(
-            CalibrationTarget.Centre to centre,
-            CalibrationTarget.Left to left,
-            CalibrationTarget.Right to right,
-            CalibrationTarget.Up to up,
-            CalibrationTarget.Down to down
-        )
 
         repeat(300) { assertNull(session.advance(1f / 30f, eyesVisible = false, null)) }
         assertEquals(CalibrationTarget.entries.first(), session.target)
@@ -97,5 +97,26 @@ class GazeCalibrationTest {
         assertNotNull(calibration)
         assertEquals(-1f, calibration!!.normalize(left).x, 1e-5f)
         assertEquals(1f, calibration.normalize(down).y, 1e-5f)
+    }
+
+    @Test
+    fun blinkingAtATargetDoesNotShiftItsMeasurement() {
+        val session = CalibrationSession()
+        var calibration: GazeCalibration? = null
+        var frame = 0
+        while (calibration == null && frame < 600) {
+            val resting = targets.getValue(session.target)
+            val measured = if (session.target == CalibrationTarget.Up && frame % 5 < 2) {
+                // Closed lids push the iris landmarks far from where the eyes rest.
+                sample(0.3f, 0.3f, openness = 0.04f)
+            } else {
+                resting.copy(y = resting.y + (frame % 3 - 1) * 0.01f)
+            }
+            calibration = session.advance(1f / 30f, true, measured)
+            frame++
+        }
+
+        // Up was measured 0.04 above the centre, so halfway there is half a deflection.
+        assertEquals(-0.5f, calibration!!.normalize(sample(0.01f, 0.03f)).y, 1e-4f)
     }
 }

@@ -67,6 +67,7 @@ class GameViewModel : ViewModel() {
     private val smoother = GazeSmoother()
     private var steadyGaze: GazeSample? = null
     private var steadyGazeNanos = 0L
+    private var faceSeenNanos: Long? = null
     private var processedGaze: TimedGaze? = null
     private val blinkDetector = BlinkDetector()
     private var processedBlinkNanos = 0L
@@ -158,11 +159,19 @@ class GameViewModel : ViewModel() {
         val gaze = latestGaze
         val newSample = takeNewSample(gaze, frameNanos)
         val tracking = trackingStatus(gaze, frameNanos)
-        val eyesSteady = steadyGaze != null
+        // Staring at a dot invites blinks and the face mesh drops frames, so only a lasting
+        // absence interrupts calibration. Lid gaps are judged once a target is measured.
+        val eyesInView = faceSeenNanos?.let { frameNanos - it <= CALIBRATION_HOLD_NANOS } ?: false
 
+        if (calibrationSession != null &&
+            (tracking == TrackingStatus.Unavailable || tracking == TrackingStatus.CameraOff)
+        ) {
+            // No measurement can arrive any more; the tracking panel explains why.
+            cancelCalibration()
+        }
         val session = calibrationSession
         if (session != null) {
-            session.advance(seconds, eyesSteady, newSample)?.let { finished ->
+            session.advance(seconds, eyesInView, newSample)?.let { finished ->
                 calibration = finished
                 blinkThreshold = finished.blinkOpenness
                 calibrationSession = null
@@ -227,7 +236,7 @@ class GameViewModel : ViewModel() {
                         targetNumber = running.targetNumber,
                         targetCount = running.targetCount,
                         progress = running.progress,
-                        eyesVisible = eyesSteady
+                        eyesVisible = eyesInView
                     )
                 },
                 controlSource = source,
@@ -240,20 +249,24 @@ class GameViewModel : ViewModel() {
     }
 
     /**
-     * Folds a camera measurement that has not been seen yet into the smoothed gaze and returns
-     * it. Blinks are skipped, and the smoothed gaze expires when the eyes stay out of sight.
+     * Takes in a camera measurement that has not been seen yet and returns it when it shows a
+     * face. Only open eyes feed the smoothed gaze that steers, and that gaze expires when the
+     * eyes stay out of sight.
      */
     private fun takeNewSample(gaze: TimedGaze?, nowNanos: Long): GazeSample? {
         var newSample: GazeSample? = null
         if (gaze !== processedGaze) {
             processedGaze = gaze
             val sample = gaze?.sample
-            val blinkOpenness = calibration?.blinkOpenness
-                ?: GazeCalibration.DEFAULT_BLINK_OPENNESS
-            if (sample != null && sample.eyeOpenness >= blinkOpenness) {
-                steadyGaze = smoother.update(sample, gaze.timeNanos)
-                steadyGazeNanos = gaze.timeNanos
+            if (sample != null) {
+                faceSeenNanos = gaze.timeNanos
                 newSample = sample
+                val blinkOpenness = calibration?.blinkOpenness
+                    ?: GazeCalibration.DEFAULT_BLINK_OPENNESS
+                if (sample.eyeOpenness >= blinkOpenness) {
+                    steadyGaze = smoother.update(sample, gaze.timeNanos)
+                    steadyGazeNanos = gaze.timeNanos
+                }
             }
         }
         if (steadyGaze != null && nowNanos - steadyGazeNanos > GAZE_HOLD_NANOS) {
@@ -299,6 +312,9 @@ class GameViewModel : ViewModel() {
 
         /** How long the last gaze keeps steering through a blink or a dropped frame. */
         const val GAZE_HOLD_NANOS = 400_000_000L
+
+        /** How long calibration waits through a blink or a lost face before it pauses. */
+        const val CALIBRATION_HOLD_NANOS = 1_000_000_000L
         const val CAMERA_STALL_NANOS = 1_500_000_000L
     }
 }

@@ -20,7 +20,9 @@ front camera -> CameraX frame -> MediaPipe Face Landmarker -> iris position insi
   face is different. Before the first eye-steered game you look at five dots (the four
   screen edges, then the centre). This teaches the app your resting gaze, how far your eyes
   travel in each direction, and how wide your eyes stay open when you look down, which is
-  how it tells a downward glance from a blink.
+  how it tells a downward glance from a blink. Blinking is fine while you calibrate: each
+  dot is measured from the frames in which your eyes were open, judged against your own
+  lid gap, and the dot only pauses once your face has been out of view for a second.
 - **Steering.** Gaze acts like a joystick, not a pointer: looking away from the centre
   tilts the board, and the ball accelerates in that direction. A dead zone around the
   centre and a short low-pass filter keep landmark jitter from moving the ball. Blinks and
@@ -156,13 +158,14 @@ one first.
 ## Run on a phone
 
 Eye tracking is best judged on a real device. Enable USB debugging, connect the phone and
-run:
+install the debug build:
 
 ```powershell
-.\android\h
+.\android\gradlew.bat -p .\android installDebug
 ```
 
-Or open the `android` directory in Android Studio and run `app`.
+The app is now installed; launch GazeMaze from the phone. Or open the `android` directory in
+Android Studio and run `app` to install and launch it in one step.
 
 ## Build and test
 
@@ -230,8 +233,16 @@ adjust after testing on a phone:
 | --- | --- | --- |
 | `GAZE_DEAD_ZONE` | `GameViewModel.kt` | How far the eyes must move before the ball reacts |
 | `MIN_RANGE` | `GazeCalibration.kt` | Lower bound for a full deflection; raise it if the ball jitters |
+| `CALIBRATION_HOLD_NANOS` | `GameViewModel.kt` | How long calibration tolerates a lost face before it pauses with "Can't see your eyes" |
 | `timeConstantSeconds` | `GazeSmoother.kt` | Smoothing; higher is calmer but slower |
 | `FULL_TILT_ACCELERATION`, `ROLLING_FRICTION` | `BallPhysics.kt` | How fast the ball picks up speed and how quickly it stops |
+
+Debug builds report every two seconds how the tracker is doing on the connected phone: the
+analysed frame rate, how many frames showed a face, and the average lid gap.
+
+```powershell
+adb logcat -s EyeTracker
+```
 
 ## Credits
 

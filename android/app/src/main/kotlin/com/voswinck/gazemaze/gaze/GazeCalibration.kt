@@ -101,8 +101,8 @@ class CalibrationSession {
 
     /**
      * Advances the session by [seconds]. Time only counts while [eyesVisible]; [newSample] is
-     * the latest measurement if one arrived since the previous call. Returns the finished
-     * calibration after the last target, otherwise null.
+     * the latest measurement if one arrived since the previous call, blinks included. Returns
+     * the finished calibration after the last target, otherwise null.
      */
     fun advance(seconds: Float, eyesVisible: Boolean, newSample: GazeSample?): GazeCalibration? {
         if (!eyesVisible) {
@@ -120,11 +120,7 @@ class CalibrationSession {
             return null
         }
 
-        measured[target] = GazeSample(
-            x = median(collected.map { it.x }),
-            y = median(collected.map { it.y }),
-            eyeOpenness = median(collected.map { it.eyeOpenness })
-        )
+        measured[target] = restingGaze(collected)
         collected.clear()
         secondsOnTarget = 0f
         if (targetIndex < CalibrationTarget.entries.lastIndex) {
@@ -140,11 +136,28 @@ class CalibrationSession {
         )
     }
 
+    /**
+     * Where the eyes rested, leaving out blinks. They are told apart by this player's own lid
+     * gap, because no fixed threshold fits every face before it has been calibrated.
+     */
+    private fun restingGaze(samples: List<GazeSample>): GazeSample {
+        val usualOpenness = median(samples.map { it.eyeOpenness })
+        val open = samples
+            .filter { it.eyeOpenness >= usualOpenness * OPEN_FRACTION_OF_USUAL }
+            .ifEmpty { samples }
+        return GazeSample(
+            x = median(open.map { it.x }),
+            y = median(open.map { it.y }),
+            eyeOpenness = median(open.map { it.eyeOpenness })
+        )
+    }
+
     private fun median(values: List<Float>): Float = values.sorted()[values.size / 2]
 
     private companion object {
         const val SETTLE_SECONDS = 0.8f
         const val SAMPLE_SECONDS = 1f
         const val MIN_SAMPLES = 5
+        const val OPEN_FRACTION_OF_USUAL = 0.7f
     }
 }

@@ -1,10 +1,12 @@
 package com.voswinck.gazemaze.gaze
 
 import android.content.Context
+import android.content.pm.ApplicationInfo
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Matrix
 import android.graphics.Rect
+import android.os.SystemClock
 import android.util.Log
 import android.util.Size
 import androidx.camera.core.CameraSelector
@@ -18,6 +20,7 @@ import androidx.core.graphics.createBitmap
 import androidx.lifecycle.LifecycleOwner
 import com.google.mediapipe.framework.image.BitmapImageBuilder
 import java.util.concurrent.Executors
+import kotlin.math.roundToInt
 
 /**
  * Watches the player's eyes through the front camera. Every analysed frame is reported to
@@ -33,8 +36,15 @@ class EyeTracker(
     private val analysisExecutor = Executors.newSingleThreadExecutor()
     private var cameraProvider: ProcessCameraProvider? = null
 
+    private val logsHealth =
+        (appContext.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0
+
     // Only touched on analysisExecutor.
     private var detector: FaceGazeDetector? = null
+    private var healthSinceMillis = 0L
+    private var framesSeen = 0
+    private var facesSeen = 0
+    private var lidGapSum = 0f
 
     @Volatile
     private var stopped = false
@@ -90,7 +100,11 @@ class EyeTracker(
                 return
             }
             try {
-                onGaze(measure(frame))
+                val sample = measure(frame)
+                if (logsHealth) {
+                    logHealth(sample)
+                }
+                onGaze(sample)
             } catch (failure: Exception) {
                 fail(failure)
             } catch (failure: LinkageError) {
@@ -144,6 +158,32 @@ class EyeTracker(
         }
     }
 
+    /** Tells a debug build's logcat how well this device and lighting follow the eyes. */
+    private fun logHealth(sample: GazeSample?) {
+        val now = SystemClock.elapsedRealtime()
+        if (framesSeen == 0) {
+            healthSinceMillis = now
+        }
+        framesSeen++
+        if (sample != null) {
+            facesSeen++
+            lidGapSum += sample.eyeOpenness
+        }
+        val elapsed = now - healthSinceMillis
+        if (elapsed >= HEALTH_LOG_MILLIS) {
+            val framesPerSecond = (framesSeen - 1) * 1000 / elapsed
+            val lidGap = if (facesSeen > 0) (lidGapSum / facesSeen * 100).roundToInt() else 0
+            Log.d(
+                TAG,
+                "$framesPerSecond fps, face in $facesSeen of $framesSeen frames, " +
+                    "lid gap $lidGap% of eye width"
+            )
+            framesSeen = 0
+            facesSeen = 0
+            lidGapSum = 0f
+        }
+    }
+
     private fun fail(failure: Throwable) {
         Log.e(TAG, "Eye tracking stopped", failure)
         stopped = true
@@ -152,5 +192,6 @@ class EyeTracker(
 
     private companion object {
         const val TAG = "EyeTracker"
+        const val HEALTH_LOG_MILLIS = 2_000L
     }
 }

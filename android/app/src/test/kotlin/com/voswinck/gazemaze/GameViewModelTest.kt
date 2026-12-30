@@ -97,6 +97,64 @@ class GameViewModelTest {
     }
 
     @Test
+    fun blinksAndBriefTrackingGapsDoNotInterruptCalibration() {
+        val game = GameViewModel()
+        game.setCameraEnabled(true)
+        game.play(0.1f) { lookingAt.getValue(CalibrationTarget.Centre) }
+        game.startCalibration()
+
+        var frame = 0
+        game.play(10f) {
+            val calibration = game.uiState.value.calibration
+            assertTrue(calibration?.eyesVisible ?: true)
+            when (frame++ % 120) {
+                // A slow blink hides the irises for 0.45 s.
+                in 0 until 27 -> GazeSample(0.3f, 0.3f, 0.03f)
+                // The face mesh loses the face for half a second.
+                in 60 until 90 -> null
+                else -> lookingAt.getValue(calibration?.target ?: CalibrationTarget.Centre)
+            }
+        }
+
+        assertNull(game.uiState.value.calibration)
+        assertTrue(game.uiState.value.isCalibrated)
+        game.play(0.5f) { lookingAt.getValue(CalibrationTarget.Right) }
+        assertTrue(game.frame.value.tilt.x > 0.5f)
+    }
+
+    @Test
+    fun recalibratingWorksAfterTheLidGapShrinks() {
+        val game = calibratedGame()
+        // A new posture keeps the lids lower than the blink threshold measured before.
+        fun slouching(target: CalibrationTarget) =
+            lookingAt.getValue(target).let { GazeSample(it.x, it.y, 0.12f) }
+
+        game.startCalibration()
+        game.play(12f) {
+            slouching(game.uiState.value.calibration?.target ?: CalibrationTarget.Centre)
+        }
+
+        assertNull(game.uiState.value.calibration)
+        game.play(0.5f) { slouching(CalibrationTarget.Right) }
+        assertTrue(game.frame.value.tilt.x > 0.5f)
+    }
+
+    @Test
+    fun trackerFailureEndsCalibrationInsteadOfWaitingForEyes() {
+        val game = GameViewModel()
+        game.setCameraEnabled(true)
+        game.play(0.1f) { lookingAt.getValue(CalibrationTarget.Centre) }
+        game.startCalibration()
+        game.play(0.5f) { lookingAt.getValue(CalibrationTarget.Left) }
+
+        game.onTrackerFailure()
+        game.play(0.1f)
+
+        assertNull(game.uiState.value.calibration)
+        assertEquals(TrackingStatus.Unavailable, game.uiState.value.tracking)
+    }
+
+    @Test
     fun closedEyesAndLostFacesStopSteering() {
         val game = calibratedGame()
         game.play(0.5f) { lookingAt.getValue(CalibrationTarget.Down) }
