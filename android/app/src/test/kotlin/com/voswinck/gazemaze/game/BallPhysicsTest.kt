@@ -3,11 +3,25 @@ package com.voswinck.gazemaze.game
 import com.voswinck.gazemaze.Vec2
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Test
 
 class BallPhysicsTest {
     private val warmUp = Levels.all.first()
     private val frame = 1f / 60f
+    private val gate = Maze.parse(
+        "Gate",
+        """
+        +---+---+---+
+        |     S     |
+        +---+~~~+---+
+        |           |
+        +   +   +   +
+        |     G     |
+        +---+---+---+
+        """
+    )
 
     @Test
     fun ballRollsTheWayTheBoardIsTilted() {
@@ -61,5 +75,57 @@ class BallPhysicsTest {
         }
 
         throw AssertionError("Ball stopped at ${ball.position} instead of reaching the goal")
+    }
+
+    @Test
+    fun weakWallStillBlocksOrdinaryRolling() {
+        var ball = BallState(gate.start)
+        repeat(300) { ball = BallPhysics.step(gate, ball, Vec2(0f, 1f), frame) }
+        assertTrue(ball.position.y <= 1f - BallPhysics.BALL_RADIUS - BallPhysics.WALL_HALF_THICKNESS + 0.001f)
+    }
+
+    @Test
+    fun jumpCrossesOneWeakWallOverMultipleFramesAndLandsSafely() {
+        var ball = BallPhysics.startJump(gate, BallState(gate.start), Vec2(0f, 1f))!!
+        assertEquals(gate.start, ball.position)
+        repeat(15) { ball = BallPhysics.step(gate, ball, Vec2(0f, 1f), frame) }
+        assertNotNull(ball.jump)
+        assertEquals(0.5f, ball.jump!!.progress, 0.001f)
+        assertTrue(ball.position.y in 0.5f..1.42f)
+        assertNull(BallPhysics.startJump(gate, ball, Vec2(0f, 1f)))
+        repeat(20) { ball = BallPhysics.step(gate, ball, Vec2.Zero, frame) }
+        assertNull(ball.jump)
+        assertEquals(1.42f, ball.position.y, 0.001f)
+        assertEquals(gate.start.x, ball.position.x, 0.001f)
+        assertNotNull(BallPhysics.startJump(gate, ball, Vec2(0f, -1f)))
+    }
+
+    @Test
+    fun jumpRequiresNearbyWeakInteriorAndSteeringTowardsIt() {
+        assertNull(BallPhysics.startJump(warmUp, BallState(warmUp.start), Vec2(1f, 0f)))
+        assertNull(BallPhysics.startJump(gate, BallState(gate.start), Vec2(0f, -1f)))
+        assertNull(BallPhysics.startJump(gate, BallState(gate.goal), Vec2(0f, -1f)))
+        assertNull(BallPhysics.startJump(gate, BallState(Vec2(1.02f, 0.5f)), Vec2(0f, 1f)))
+        assertNull(BallPhysics.startJump(gate, BallState(gate.start), Vec2.Zero))
+    }
+
+    @Test
+    fun crossingIsRejectedIfAnotherWallObstructsTheFlightOrLanding() {
+        val obstructed = Maze.parse(
+            "Obstructed",
+            """
+            +---+---+---+
+            | S :       |
+            +   +---+   +
+            |   :     G |
+            +---+---+---+
+            """
+        )
+        assertNull(
+            BallPhysics.startJump(obstructed, BallState(Vec2(0.5f, 1f)), Vec2(1f, 0f))
+        )
+        assertNotNull(
+            BallPhysics.startJump(obstructed, BallState(Vec2(0.5f, 0.5f)), Vec2(1f, 0f))
+        )
     }
 }

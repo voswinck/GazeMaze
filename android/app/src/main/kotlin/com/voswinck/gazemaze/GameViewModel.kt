@@ -5,6 +5,8 @@ import com.voswinck.gazemaze.game.BallPhysics
 import com.voswinck.gazemaze.game.BallState
 import com.voswinck.gazemaze.game.Levels
 import com.voswinck.gazemaze.game.Maze
+import com.voswinck.gazemaze.game.Wall
+import com.voswinck.gazemaze.gaze.BlinkDetector
 import com.voswinck.gazemaze.gaze.CalibrationSession
 import com.voswinck.gazemaze.gaze.CalibrationTarget
 import com.voswinck.gazemaze.gaze.GazeCalibration
@@ -36,11 +38,18 @@ data class GameUiState(
     val calibration: CalibrationUiState? = null,
     val controlSource: ControlSource = ControlSource.None,
     val elapsedTenths: Int = 0,
-    val isComplete: Boolean = false
+    val isComplete: Boolean = false,
+    val jumpReady: Boolean = false,
+    val isJumping: Boolean = false
 )
 
 /** The part of the game that changes on every display frame. */
-data class BoardFrame(val ball: Vec2, val tilt: Vec2 = Vec2.Zero)
+data class BoardFrame(
+    val ball: Vec2,
+    val tilt: Vec2 = Vec2.Zero,
+    val jumpProgress: Float? = null,
+    val jumpReadyWall: Wall? = null
+)
 
 class GameViewModel : ViewModel() {
     private class TimedGaze(val sample: GazeSample?, val timeNanos: Long)
@@ -59,6 +68,16 @@ class GameViewModel : ViewModel() {
     private var steadyGaze: GazeSample? = null
     private var steadyGazeNanos = 0L
     private var processedGaze: TimedGaze? = null
+    private val blinkDetector = BlinkDetector()
+    private var processedBlinkNanos = 0L
+    private var jumpAim = Vec2.Zero
+    private var jumpAimNanos = 0L
+
+    @Volatile
+    private var blinkThreshold = GazeCalibration.DEFAULT_BLINK_OPENNESS
+
+    @Volatile
+    private var latestBlinkNanos = 0L
 
     // Written by the camera thread, read by the frame loop.
     @Volatile
@@ -81,14 +100,23 @@ class GameViewModel : ViewModel() {
 
     /** Called for every analysed camera frame; safe to call from any thread. */
     fun onGaze(sample: GazeSample?, timeNanos: Long = System.nanoTime()) {
+        if (blinkDetector.update(sample, timeNanos, blinkThreshold)) {
+            latestBlinkNanos = timeNanos
+        }
         latestGaze = TimedGaze(sample, timeNanos)
     }
 
     fun onTrackerFailure() {
         trackerFailed = true
+        blinkDetector.reset()
     }
 
     fun setCameraEnabled(enabled: Boolean) {
+        if (cameraEnabled != enabled) {
+            blinkDetector.reset()
+            processedBlinkNanos = latestBlinkNanos
+            jumpAim = Vec2.Zero
+        }
         cameraEnabled = enabled
         if (enabled) {
             trackerFailed = false
@@ -105,11 +133,17 @@ class GameViewModel : ViewModel() {
     fun startCalibration() {
         if (_uiState.value.tracking == TrackingStatus.Tracking) {
             calibrationSession = CalibrationSession()
+            jumpAim = Vec2.Zero
+            blinkDetector.reset()
+            processedBlinkNanos = latestBlinkNanos
         }
     }
 
     fun cancelCalibration() {
         calibrationSession = null
+        blinkDetector.reset()
+        processedBlinkNanos = latestBlinkNanos
+        jumpAim = Vec2.Zero
     }
 
     fun restartLevel() = loadLevel(levelIndex)
@@ -130,7 +164,10 @@ class GameViewModel : ViewModel() {
         if (session != null) {
             session.advance(seconds, eyesSteady, newSample)?.let { finished ->
                 calibration = finished
+                blinkThreshold = finished.blinkOpenness
                 calibrationSession = null
+                blinkDetector.reset()
+                processedBlinkNanos = latestBlinkNanos
             }
         }
         val calibrating = calibrationSession != null
@@ -146,7 +183,25 @@ class GameViewModel : ViewModel() {
         }
 
         var reachedGoal = false
+        val blinkTime = latestBlinkNanos
+        // A delivered camera callback can be slightly newer than this frame's VSync timestamp.
+        val blinked = blinkTime > processedBlinkNanos &&
+            frameNanos - blinkTime in -250_000_000L..250_000_000L
+        processedBlinkNanos = blinkTime
+        val jumpAllowed = cameraEnabled && tracking == TrackingStatus.Tracking &&
+            calibration != null && !calibrating && !complete
+        if (!blinked && tilt != Vec2.Zero && !calibrating && ball.jump == null) {
+            jumpAim = tilt
+            jumpAimNanos = frameNanos
+        }
+        val aim = if (frameNanos - jumpAimNanos <= 1_200_000_000L) jumpAim else Vec2.Zero
         if (!calibrating && !complete) {
+            if (blinked && jumpAllowed) {
+                BallPhysics.startJump(_uiState.value.maze, ball, aim)?.let {
+                    ball = it
+                    timerRunning = true
+                }
+            }
             if (tilt != Vec2.Zero) {
                 timerRunning = true
             }
@@ -154,10 +209,14 @@ class GameViewModel : ViewModel() {
                 elapsedSeconds += seconds
             }
             ball = BallPhysics.step(_uiState.value.maze, ball, tilt, seconds)
-            reachedGoal = BallPhysics.isAtGoal(_uiState.value.maze, ball.position)
+            reachedGoal = ball.jump == null &&
+                BallPhysics.isAtGoal(_uiState.value.maze, ball.position)
         }
 
-        _frame.value = BoardFrame(ball.position, tilt)
+        val readyWall = if (jumpAllowed && !blinkDetector.isCoolingDown(frameNanos)) {
+            BallPhysics.findJump(_uiState.value.maze, ball, aim)?.wall
+        } else null
+        _frame.value = BoardFrame(ball.position, tilt, ball.jump?.progress, readyWall)
         _uiState.update {
             it.copy(
                 tracking = tracking,
@@ -173,7 +232,9 @@ class GameViewModel : ViewModel() {
                 },
                 controlSource = source,
                 elapsedTenths = (elapsedSeconds * 10f).toInt(),
-                isComplete = complete || reachedGoal
+                isComplete = complete || reachedGoal,
+                jumpReady = readyWall != null,
+                isJumping = ball.jump != null
             )
         }
     }
@@ -216,13 +277,18 @@ class GameViewModel : ViewModel() {
         ball = BallState(maze.start)
         elapsedSeconds = 0f
         timerRunning = false
+        jumpAim = Vec2.Zero
+        blinkDetector.reset()
+        processedBlinkNanos = latestBlinkNanos
         _frame.value = BoardFrame(ball.position)
         _uiState.update {
             it.copy(
                 levelNumber = index + 1,
                 maze = maze,
                 elapsedTenths = 0,
-                isComplete = false
+                isComplete = false,
+                jumpReady = false,
+                isJumping = false
             )
         }
     }

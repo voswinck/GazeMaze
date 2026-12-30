@@ -66,4 +66,14 @@ class GazeEstimatorTest {
 
         assertNull(estimate(collapsed))
     }
+
+    @Test
+    fun aWinkKeepsTheTwoLidGapsDistinct() {
+        val wink = face() + mapOf(159 to Vec2(200f, 240f), 145 to Vec2(200f, 240f))
+        val gaze = estimate(wink)!!
+
+        assertEquals(0f, gaze.minEyeOpenness, 1e-5f)
+        assertEquals(0.3f, gaze.maxEyeOpenness, 1e-5f)
+        assertEquals(0.15f, gaze.eyeOpenness, 1e-5f)
+    }
 }

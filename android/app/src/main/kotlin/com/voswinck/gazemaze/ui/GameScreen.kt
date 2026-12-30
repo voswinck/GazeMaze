@@ -58,6 +58,7 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.voswinck.gazemaze.ControlSource
 import com.voswinck.gazemaze.GameUiState
 import com.voswinck.gazemaze.GameViewModel
+import com.voswinck.gazemaze.TrackingStatus
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -151,6 +152,7 @@ fun GameScreen(viewModel: GameViewModel, askForCameraOnOpen: Boolean = true) {
                     .padding(horizontal = 16.dp)
             ) {
                 StatusRow(state)
+                BlinkJumpHint(state)
                 MazeBoard(
                     maze = state.maze,
                     frame = viewModel.frame,
@@ -203,6 +205,28 @@ fun GameScreen(viewModel: GameViewModel, askForCameraOnOpen: Boolean = true) {
             }
         )
     }
+}
+
+@Composable
+private fun BlinkJumpHint(state: GameUiState) {
+    if (state.maze.walls.none { it.isWeak }) return
+    val hint = when {
+        state.isJumping -> "Jumping over the cracked wall!"
+        state.tracking != TrackingStatus.Tracking -> if (state.maze.requiresBlink) {
+            "Blink jumps required: camera and visible eyes needed. No touch jump."
+        } else {
+            "Cracked walls are shortcuts. Camera and eyes required to jump."
+        }
+        !state.isCalibrated -> "Calibrate your eyes to unlock blink jumps over cracked walls."
+        state.jumpReady -> "Ready! Close both eyes for a quarter-second, then reopen."
+        else -> "Steer close to a cracked wall, then deliberately blink to jump."
+    }
+    Text(
+        hint,
+        modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp),
+        style = MaterialTheme.typography.bodySmall,
+        color = if (state.jumpReady) TempleGold else MaterialTheme.colorScheme.onSurfaceVariant
+    )
 }
 
 @Composable

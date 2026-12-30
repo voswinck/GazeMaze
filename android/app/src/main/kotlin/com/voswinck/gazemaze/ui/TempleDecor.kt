@@ -7,23 +7,31 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.layer.drawLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
-import kotlin.math.roundToInt
+import kotlin.random.Random
 
-val TempleStoneDark = Color(0xFF24232A)
-val TempleStoneMid = Color(0xFF4B454D)
-val TempleStoneLight = Color(0xFF81747A)
+val TempleStoneDark = Color(0xFF202823)
+val TempleStoneMid = Color(0xFF414B40)
+val TempleStoneLight = Color(0xFF7C826B)
 val TempleBronzeDark = Color(0xFF513918)
 val TempleBronze = Color(0xFFB7792F)
 val TempleGold = Color(0xFFF0C65A)
-val TempleWine = Color(0xFFD6A09A)
+val TempleWine = Color(0xFFED3424)
 val TemplePatina = Color(0xFF3DAA86)
 val TempleInk = Color(0xFF100D12)
 
@@ -32,32 +40,27 @@ val GazeMazeTitle = buildAnnotatedString {
     withStyle(SpanStyle(color = TempleGold)) { append(" MAZE") }
 }
 
-/**
- * A full-screen, procedural temple-wall texture. It uses hard pixel steps and two-tone
- * masonry rather than photographs or game assets, so it remains crisp at every display size.
- */
+/** Damp, crumbling masonry with the cold, overgrown atmosphere of the splash artwork. */
 @Composable
 fun AncientBackdrop(modifier: Modifier = Modifier) {
-    Canvas(modifier.fillMaxSize()) {
-        drawRect(TempleInk)
-        drawTempleFloor(tileSize = 31.dp.toPx(), alpha = 0.72f)
-
-        // A warm vignette pushes the bright maze forward while keeping the screen readable.
-        drawRect(TempleBronzeDark.copy(alpha = 0.08f))
-        val edge = 11.dp.toPx()
-        drawRect(TempleInk.copy(alpha = 0.65f), size = Size(edge, size.height))
-        drawRect(TempleInk.copy(alpha = 0.65f), topLeft = Offset(size.width - edge, 0f),
-            size = Size(edge, size.height))
-        val seam = 2.dp.toPx()
-        drawRect(TempleBronze, Offset(edge, 0f), Size(seam, size.height))
-        drawRect(TemplePatina, Offset(edge + seam, 0f), Size(seam, size.height))
-        drawRect(TempleBronze, Offset(size.width - edge - seam, 0f), Size(seam, size.height))
-        drawRect(
-            TemplePatina,
-            Offset(size.width - edge - seam * 2, 0f),
-            Size(seam, size.height)
-        )
-    }
+    Box(modifier.fillMaxSize().drawWithCache {
+        val masonry = obtainGraphicsLayer()
+        masonry.record {
+            drawRect(TempleInk)
+            drawTempleFloor(tileSize = 40.dp.toPx(), alpha = 0.85f)
+            drawRect(Brush.radialGradient(
+                colors = listOf(Color.Transparent, Color.Black.copy(alpha = 0.72f)),
+                center = Offset(size.width * 0.45f, size.height * 0.3f),
+                radius = size.maxDimension * 0.72f
+            ))
+            drawRect(Brush.verticalGradient(
+                0f to Color(0xFF07100D).copy(alpha = 0.32f),
+                0.4f to Color.Transparent,
+                1f to Color(0xFF030806).copy(alpha = 0.6f)
+            ))
+        }
+        onDrawBehind { drawLayer(masonry) }
+    })
 }
 
 /**
@@ -81,66 +84,155 @@ fun AncientSurface(
     }
 }
 
-/** Draws a repeatable masonry pattern inside the current canvas. */
+/** Seeded weathering stays fixed as the ball moves and is clipped to the stone surface. */
 fun DrawScope.drawTempleFloor(
     tileSize: Float,
     alpha: Float = 1f,
     origin: Offset = Offset.Zero
 ) {
     val tile = tileSize.coerceAtLeast(8f)
-    val half = tile / 2f
-    val highlight = TempleStoneLight.copy(alpha = 0.14f * alpha)
-    val shadow = TempleInk.copy(alpha = 0.42f * alpha)
-    val seam = 1.5f.coerceAtMost(tile * 0.06f)
-    val rows = (size.height / tile).roundToInt() + 1
-    val columns = (size.width / tile).roundToInt() + 2
-
-    for (row in -1..rows) {
-        val y = origin.y + row * tile
-        val stagger = if (row % 2 == 0) 0f else -half
-        for (column in -1..columns) {
-            val x = origin.x + stagger + column * tile
-            val variant = positiveMod(row * 17 + column * 7, 5)
-            val fill = when (variant) {
-                0 -> TempleStoneDark
-                1 -> TempleStoneMid
-                2 -> Color(0xFF574B52)
-                3 -> Color(0xFF37323A)
-                else -> Color(0xFF64575B)
-            }.copy(alpha = alpha)
-            drawRect(fill, Offset(x, y), Size(tile - seam, tile - seam))
-            drawRect(
-                highlight,
-                Offset(x + seam, y + seam),
-                Size(tile - seam * 3, seam.coerceAtLeast(1f))
-            )
-            drawRect(
-                shadow,
-                Offset(x, y + tile - seam * 2),
-                Size(tile - seam, seam * 2)
-            )
-            if (positiveMod(column * 3 + row, 7) == 0) {
-                val chip = tile * 0.18f
-                drawRect(
-                    TemplePatina.copy(alpha = 0.16f * alpha),
-                    Offset(x + tile * 0.3f, y + tile * 0.45f),
-                    Size(chip, chip)
-                )
+    clipRect {
+        drawRect(Color(0xFF0D1510).copy(alpha = alpha))
+        var row = -1
+        var y = origin.y - tile
+        while (y < size.height) {
+            val course = Random(row * 7919)
+            val height = tile * (0.65f + course.nextFloat() * 0.35f)
+            var x = origin.x - tile * (0.5f + course.nextFloat())
+            var column = 0
+            while (x < size.width) {
+                val random = Random(row * 73856093 xor column * 19349663)
+                val width = tile * (1.05f + random.nextFloat() * 0.85f)
+                drawWeatheredBlock(Offset(x, y), Size(width, height), random, alpha)
+                x += width
+                column++
             }
-            if (variant == 1 || variant == 4) {
-                val crack = tile * 0.28f
-                drawRect(
-                    TempleInk.copy(alpha = 0.34f * alpha),
-                    Offset(x + tile * 0.63f, y + tile * 0.18f),
-                    Size(seam.coerceAtLeast(1f), crack)
-                )
-                drawRect(
-                    TempleInk.copy(alpha = 0.34f * alpha),
-                    Offset(x + tile * 0.49f, y + tile * 0.18f + crack),
-                    Size(tile * 0.15f, seam.coerceAtLeast(1f))
-                )
-            }
+            y += height
+            row++
         }
+    }
+}
+
+private fun DrawScope.drawWeatheredBlock(
+    origin: Offset,
+    block: Size,
+    random: Random,
+    alpha: Float
+) {
+    val seam = (block.height * 0.035f).coerceAtLeast(1f)
+    val left = origin.x + seam
+    val top = origin.y + seam
+    val width = block.width - seam * 2f
+    val height = block.height - seam * 2f
+    val chip = height * (0.04f + random.nextFloat() * 0.1f)
+    val upperWear = chip * (0.3f + random.nextFloat())
+    val lowerWear = chip * (0.2f + random.nextFloat())
+    val stone = Path().apply {
+        moveTo(left + chip, top)
+        lineTo(left + width * 0.3f, top + upperWear)
+        lineTo(left + width * 0.38f, top + upperWear * 0.2f)
+        lineTo(left + width - upperWear, top + upperWear * 0.4f)
+        lineTo(left + width, top + chip)
+        lineTo(left + width - lowerWear, top + height * 0.65f)
+        lineTo(left + width - chip, top + height - lowerWear)
+        lineTo(left + width * 0.6f, top + height)
+        lineTo(left + width * 0.3f, top + height - lowerWear)
+        lineTo(left + chip * 0.5f, top + height - chip * 0.2f)
+        lineTo(left, top + height - chip)
+        lineTo(left + upperWear * 0.2f, top + chip)
+        close()
+    }
+    val fill = lerp(TempleStoneDark, TempleStoneMid, 0.2f + random.nextFloat() * 0.8f)
+    drawPath(stone, Brush.linearGradient(
+        listOf(
+            lerp(fill, TempleStoneLight, 0.12f).copy(alpha = alpha),
+            fill.copy(alpha = alpha),
+            lerp(fill, Color(0xFF0C1712), 0.55f).copy(alpha = alpha)
+        ),
+        start = Offset(left, top),
+        end = Offset(left + width * 0.3f, top + height)
+    ))
+    clipPath(stone) {
+        repeat(4) {
+            val stain = Offset(
+                left + width * random.nextFloat(),
+                top + height * random.nextFloat()
+            )
+            val radius = height * (0.3f + random.nextFloat() * 0.65f)
+            drawCircle(
+                Brush.radialGradient(
+                    listOf(
+                        Color(0xFF061C12).copy(alpha = 0.3f * alpha),
+                        Color.Transparent
+                    ),
+                    center = stain,
+                    radius = radius
+                ),
+                radius, stain
+            )
+        }
+    }
+
+    repeat(5) {
+        val x = left + width * (0.1f + random.nextFloat() * 0.8f)
+        val streakWidth = width * (0.02f + random.nextFloat() * 0.06f)
+        val start = Offset(x, top + chip)
+        val end = Offset(x - streakWidth, top + height * (0.3f + random.nextFloat() * 0.55f))
+        drawLine(
+            Brush.linearGradient(
+                listOf(Color(0xFF08150F).copy(alpha = 0.2f * alpha), Color.Transparent),
+                start, end
+            ),
+            start,
+            end,
+            streakWidth
+        )
+    }
+    repeat(64) {
+        val point = Offset(
+            left + width * (0.08f + random.nextFloat() * 0.84f),
+            top + height * (0.12f + random.nextFloat() * 0.72f)
+        )
+        val grain = height * (0.01f + random.nextFloat() * 0.025f)
+        drawRect(
+            (if (it % 3 == 0) TempleStoneLight else Color.Black)
+                .copy(alpha = (0.08f + random.nextFloat() * 0.12f) * alpha),
+            point, Size(grain * (1f + random.nextFloat()), grain)
+        )
+    }
+    if (random.nextFloat() < 0.65f) {
+        val mossX = left + width * (0.15f + random.nextFloat() * 0.5f)
+        val mossWidth = width * (0.12f + random.nextFloat() * 0.32f)
+        repeat(32) {
+            val fleck = height * (0.015f + random.nextFloat() * 0.035f)
+            drawRect(
+                lerp(Color(0xFF253B23), Color(0xFF626A3E), random.nextFloat())
+                    .copy(alpha = (0.2f + random.nextFloat() * 0.4f) * alpha),
+                Offset(
+                    mossX + mossWidth * random.nextFloat(),
+                    top + chip + height * random.nextFloat() * 0.16f
+                ),
+                Size(fleck, fleck * (0.5f + random.nextFloat()))
+            )
+        }
+        drawLine(
+            Color(0xFF526143).copy(alpha = 0.3f * alpha),
+            Offset(mossX, top + chip),
+            Offset(mossX + chip, top + height * 0.48f),
+            seam * 0.7f
+        )
+    }
+    if (random.nextFloat() < 0.55f) {
+        val x = left + width * (0.3f + random.nextFloat() * 0.4f)
+        val crack = Path().apply {
+            moveTo(x, top + chip)
+            lineTo(x - chip, top + height * 0.32f)
+            lineTo(x + chip * 0.4f, top + height * 0.5f)
+            lineTo(x - chip * 0.2f, top + height * 0.78f)
+            moveTo(x - chip, top + height * 0.32f)
+            lineTo(x - chip * 2.5f, top + height * 0.4f)
+        }
+        drawPath(crack, Color.Black.copy(alpha = 0.42f * alpha), style = Stroke(seam * 0.6f))
     }
 }
 
@@ -239,5 +331,3 @@ private fun DrawScope.drawDiamond(
     drawRect(front, Offset(centre.x - square / 2f, centre.y - square),
         Size(square, square * 2))
 }
-
-private fun positiveMod(value: Int, divisor: Int): Int = ((value % divisor) + divisor) % divisor

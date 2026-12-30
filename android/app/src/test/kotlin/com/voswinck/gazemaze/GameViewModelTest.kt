@@ -41,6 +41,14 @@ class GameViewModelTest {
         return game
     }
 
+    private fun calibratedAtGate(): GameViewModel {
+        val game = calibratedGame()
+        repeat(3) { game.nextLevel() }
+        game.play(0.5f) { lookingAt.getValue(CalibrationTarget.Down) }
+        assertTrue(game.uiState.value.jumpReady)
+        return game
+    }
+
     @Test
     fun draggingOnTheBoardRollsTheBallAndStartsTheClock() {
         val game = GameViewModel()
@@ -133,5 +141,98 @@ class GameViewModelTest {
         assertFalse(game.uiState.value.isComplete)
         assertEquals(game.uiState.value.maze.start, game.frame.value.ball)
         assertEquals(0, game.uiState.value.elapsedTenths)
+    }
+
+    @Test
+    fun deliberateBlinkJumpsThenRestartClearsTheFlight() {
+        val game = calibratedAtGate()
+        game.play(0.3f) { GazeSample(0f, 0f, 0.02f) }
+        assertFalse(game.uiState.value.isJumping)
+        game.play(0.05f) { lookingAt.getValue(CalibrationTarget.Centre) }
+        assertTrue(game.uiState.value.isJumping)
+        assertTrue(game.frame.value.jumpProgress!! > 0f)
+
+        game.restartLevel()
+
+        assertFalse(game.uiState.value.isJumping)
+        assertNull(game.frame.value.jumpProgress)
+        assertEquals(game.uiState.value.maze.start, game.frame.value.ball)
+    }
+
+    @Test
+    fun cameraGestureAfterTheVsyncTimestampIsNotLostAndLandsBeyondTheWall() {
+        val game = calibratedAtGate()
+        repeat(6) {
+            clock += 50_000_000L
+            game.onGaze(GazeSample(0f, 0f, 0.02f), clock)
+        }
+        clock += 50_000_000L
+        game.onGaze(lookingAt.getValue(CalibrationTarget.Centre), clock + 8_000_000L)
+        game.onFrame(clock)
+        assertTrue(game.uiState.value.isJumping)
+
+        game.play(0.65f) { lookingAt.getValue(CalibrationTarget.Centre) }
+
+        assertFalse(game.uiState.value.isJumping)
+        assertTrue(game.frame.value.ball.y > 1.3f)
+    }
+
+    @Test
+    fun jumpsRequireCameraAndCalibrationEvenWhenSteeringByTouch() {
+        val uncalibrated = GameViewModel()
+        uncalibrated.setCameraEnabled(true)
+        repeat(3) { uncalibrated.nextLevel() }
+        val disabledCamera = calibratedAtGate()
+        disabledCamera.setCameraEnabled(false)
+
+        for (game in listOf(uncalibrated, disabledCamera)) {
+            game.setTouchTilt(Vec2(0f, 1f))
+            game.play(0.5f) { lookingAt.getValue(CalibrationTarget.Centre) }
+            game.play(0.3f) { GazeSample(0f, 0f, 0.02f) }
+            game.play(0.1f) { lookingAt.getValue(CalibrationTarget.Centre) }
+            assertFalse(game.uiState.value.isJumping)
+            assertFalse(game.uiState.value.jumpReady)
+            assertTrue(game.frame.value.ball.y < 0.681f)
+        }
+    }
+
+    @Test
+    fun calibrationCannotTriggerAJumpoverTheNearbyWall() {
+        val game = calibratedAtGate()
+        game.startCalibration()
+        game.play(0.3f) { GazeSample(0f, 0f, 0.02f) }
+        game.play(0.1f) { lookingAt.getValue(CalibrationTarget.Centre) }
+
+        assertFalse(game.uiState.value.isJumping)
+        assertFalse(game.uiState.value.jumpReady)
+        assertTrue(game.frame.value.ball.y < 1f)
+    }
+
+    @Test
+    fun requiredBlinkLevelCanBeCompletedButOnlyAfterTheFinalLanding() {
+        val game = calibratedAtGate()
+        val centred = lookingAt.getValue(CalibrationTarget.Centre)
+        val closed = GazeSample(0f, 0f, 0.02f)
+        game.play(0.3f) { closed }
+        game.play(0.7f) { centred }
+        assertTrue(game.frame.value.ball.y > 1f)
+
+        repeat(600) {
+            game.setTouchTilt((Vec2(2.5f, 2.5f) - game.frame.value.ball) * 2f)
+            game.play(1f / 60f) { centred }
+        }
+        game.setTouchTilt(Vec2(0f, 1f))
+        game.play(0.2f) { centred }
+        assertTrue(game.uiState.value.jumpReady)
+        game.play(0.3f) { closed }
+        game.play(1f / 60f) { centred }
+        game.setTouchTilt(null)
+        assertTrue(game.uiState.value.isJumping)
+        repeat(40) {
+            if (game.uiState.value.isJumping) assertFalse(game.uiState.value.isComplete)
+            game.play(1f / 60f) { centred }
+        }
+        assertTrue(game.uiState.value.isComplete)
+        assertFalse(game.uiState.value.isJumping)
     }
 }

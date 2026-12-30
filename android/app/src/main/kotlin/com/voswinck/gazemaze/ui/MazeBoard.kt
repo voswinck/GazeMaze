@@ -17,6 +17,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -25,6 +26,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.dp
 import com.voswinck.gazemaze.BoardFrame
@@ -32,6 +34,8 @@ import com.voswinck.gazemaze.Vec2
 import com.voswinck.gazemaze.game.BallPhysics
 import com.voswinck.gazemaze.game.Maze
 import kotlinx.coroutines.flow.StateFlow
+import kotlin.math.ceil
+import kotlin.math.sin
 
 // Space around the grid, in cells, so the outer wall is not cut off at the board's edge.
 private const val BOARD_MARGIN = 0.14f
@@ -69,6 +73,13 @@ fun MazeBoard(
                     height = cell * (maze.rows + 2 * BOARD_MARGIN)
                 )
                 .clipToBounds()
+                .drawWithCache {
+                    val stone = obtainGraphicsLayer()
+                    stone.record {
+                        drawBoardSurface(size.width / (maze.columns + 2 * BOARD_MARGIN))
+                    }
+                    onDrawBehind { drawLayer(stone) }
+                }
                 .pointerInput(onTouchTilt) {
                     val fullTilt = FullTiltDrag.toPx()
                     awaitEachGesture {
@@ -93,45 +104,31 @@ fun MazeBoard(
             fun onBoard(point: Vec2) =
                 Offset((point.x + BOARD_MARGIN) * cellPx, (point.y + BOARD_MARGIN) * cellPx)
 
-            val border = cellPx * BOARD_MARGIN
-            drawRoundRect(
-                color = TempleInk,
-                topLeft = Offset(border * 0.15f, border * 0.25f),
-                size = Size(size.width - border * 0.1f, size.height),
-                cornerRadius = CornerRadius(border * 0.55f)
-            )
-            drawRoundRect(
-                color = TempleBronzeDark,
-                topLeft = Offset.Zero,
-                size = Size(size.width - border * 0.1f, size.height - border * 0.1f),
-                cornerRadius = CornerRadius(border * 0.55f)
-            )
-            drawTempleFloor(tileSize = cellPx * 0.52f, alpha = 0.95f)
-            val rim = cellPx * 0.075f
-            drawRect(
-                color = TempleBronzeDark,
-                topLeft = Offset(rim * 0.45f, rim * 0.45f),
-                size = Size(size.width - rim * 0.9f, size.height - rim * 0.9f),
-                style = Stroke(rim * 1.4f)
-            )
-            drawRect(
-                color = TempleGold.copy(alpha = 0.9f),
-                topLeft = Offset(rim * 1.2f, rim * 1.2f),
-                size = Size(size.width - rim * 2.4f, size.height - rim * 2.4f),
-                style = Stroke(rim * 0.32f)
-            )
-
             val goal = onBoard(maze.goal)
             val goalRadius = BallPhysics.GOAL_RADIUS * cellPx
             drawGoalMedallion(goal, goalRadius, goalColor)
 
+            val current = boardFrame.value
             for (wall in maze.walls) {
-                drawStoneWall(onBoard(wall.start), onBoard(wall.end), cellPx)
+                if (wall.isWeak) {
+                    drawWeakWall(
+                        onBoard(wall.start), onBoard(wall.end), cellPx,
+                        current.jumpReadyWall == wall
+                    )
+                } else {
+                    drawStoneWall(onBoard(wall.start), onBoard(wall.end), cellPx)
+                }
             }
 
-            val current = boardFrame.value
-            val ball = onBoard(current.ball)
-            val ballRadius = BallPhysics.BALL_RADIUS * cellPx
+            val ground = onBoard(current.ball)
+            val lift = current.jumpProgress?.let { sin(it * Math.PI).toFloat() } ?: 0f
+            val baseRadius = BallPhysics.BALL_RADIUS * cellPx
+            val rise = minOf(
+                cellPx * 0.55f,
+                (ground.y - baseRadius * 1.18f - 1.dp.toPx()).coerceAtLeast(0f)
+            )
+            val ball = ground - Offset(0f, rise * lift)
+            val ballRadius = baseRadius * (1f + 0.18f * lift)
             if (current.tilt != Vec2.Zero) {
                 // Shows which way the board is tilted right where the player is looking.
                 drawLine(
@@ -142,11 +139,19 @@ fun MazeBoard(
                     cap = StrokeCap.Round
                 )
             }
-            drawCircle(
-                color = TempleInk.copy(alpha = 0.55f),
-                radius = ballRadius * 1.08f,
-                center = ball + Offset(ballRadius * 0.18f, ballRadius * 0.3f)
-            )
+            if (current.jumpProgress != null) {
+                val shadow = Size(baseRadius * (2f + lift), baseRadius * 0.85f)
+                drawOval(
+                    TempleInk.copy(alpha = 0.55f - lift * 0.2f),
+                    ground - Offset(shadow.width / 2f, shadow.height / 2f), shadow
+                )
+            } else {
+                drawCircle(
+                    color = TempleInk.copy(alpha = 0.55f),
+                    radius = ballRadius * 1.08f,
+                    center = ball + Offset(ballRadius * 0.18f, ballRadius * 0.3f)
+                )
+            }
             drawCircle(
                 brush = Brush.radialGradient(
                     colors = BallColors,
@@ -189,6 +194,66 @@ fun MazeBoard(
             }
         }
     }
+}
+
+private fun DrawScope.drawWeakWall(
+    start: Offset,
+    end: Offset,
+    cellSize: Float,
+    ready: Boolean
+) {
+    val vector = end - start
+    val length = vector.getDistance()
+    if (length <= 0f) return
+    val axis = vector / length
+    val normal = Offset(-axis.y, axis.x)
+    val width = cellSize * 0.16f
+    if (ready) drawLine(TempleGold.copy(alpha = 0.28f), start, end, width * 2.8f)
+    drawLine(TempleBronzeDark, start, end, width * 1.2f)
+    val pieces = ceil(length / (cellSize * 0.2f)).toInt()
+    for (index in 0 until pieces) {
+        val from = start + axis * (length * (index + 0.08f) / pieces)
+        val to = start + axis * (length * (index + 0.8f) / pieces)
+        drawLine(TempleStoneMid, from, to, width)
+        drawLine(
+            if (ready) TempleGold else TempleGold.copy(alpha = 0.55f),
+            from - normal * width * 0.35f,
+            to - normal * width * 0.1f,
+            width * 0.18f
+        )
+        val crack = from + (to - from) * 0.55f
+        drawLine(TempleInk, crack - normal * width * 0.5f, to, width * 0.2f)
+    }
+}
+
+private fun DrawScope.drawBoardSurface(cellSize: Float) {
+    val border = cellSize * BOARD_MARGIN
+    drawRoundRect(
+        color = TempleInk,
+        topLeft = Offset(border * 0.15f, border * 0.25f),
+        size = Size(size.width - border * 0.1f, size.height),
+        cornerRadius = CornerRadius(border * 0.55f)
+    )
+    drawRoundRect(
+        color = TempleBronzeDark,
+        topLeft = Offset.Zero,
+        size = Size(size.width - border * 0.1f, size.height - border * 0.1f),
+        cornerRadius = CornerRadius(border * 0.55f)
+    )
+    drawTempleFloor(tileSize = cellSize * 0.52f, alpha = 0.95f)
+    val rim = cellSize * 0.075f
+    drawRect(
+        color = TempleBronzeDark,
+        topLeft = Offset(rim * 0.45f, rim * 0.45f),
+        size = Size(size.width - rim * 0.9f, size.height - rim * 0.9f),
+        style = Stroke(rim * 1.4f)
+    )
+    drawRect(
+        color = TempleGold.copy(alpha = 0.9f),
+        topLeft = Offset(rim * 1.2f, rim * 1.2f),
+        size = Size(size.width - rim * 2.4f, size.height - rim * 2.4f),
+        style = Stroke(rim * 0.32f)
+    )
 }
 
 private fun DrawScope.drawStoneWall(start: Offset, end: Offset, cellSize: Float) {
