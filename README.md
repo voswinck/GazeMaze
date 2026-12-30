@@ -187,12 +187,12 @@ A signed, minified release bundle for Google Play needs an upload keystore. Keep
 keystore and its passwords outside the repository and back them up securely:
 
 ```powershell
-$env:GAZEMAZE_KEYSTORE = "C:\secure\gazemaze-upload.jks"
-$env:GAZEMAZE_KEYSTORE_PASSWORD = "<store-password>"
-$env:GAZEMAZE_KEY_ALIAS = "<key-alias>"
-$env:GAZEMAZE_KEY_PASSWORD = "<key-password>"
-.\android\gradlew.bat -p .\android bundleRelease
+powershell -ExecutionPolicy Bypass -File .\scripts\build-release.ps1 -Keystore C:\secure\gazemaze-upload.jks
 ```
+
+The script runs the unit tests, prompts for the password, then builds and verifies the signed
+bundle. The key alias defaults to `upload`; pass `-KeyAlias` if yours differs. Without
+`-Keystore` it asks for the path (hint: `<user>\.android\..`).
 
 The upload bundle is written to
 `android/app/build/outputs/bundle/release/app-release.aab`. Configure Play App Signing
