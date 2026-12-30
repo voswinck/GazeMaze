@@ -19,7 +19,8 @@ class GazeCalibrationTest {
         CalibrationTarget.Left to left,
         CalibrationTarget.Right to right,
         CalibrationTarget.Up to up,
-        CalibrationTarget.Down to down
+        CalibrationTarget.Down to down,
+        CalibrationTarget.Blink to centre
     )
 
     @Test
@@ -73,6 +74,29 @@ class GazeCalibrationTest {
         val calibration = GazeCalibration.fromTargets(centre, left, right, up, down)
 
         assertEquals(0.12f, calibration.blinkOpenness, 1e-5f)
+    }
+
+    @Test
+    fun measuredBlinkSetsTheThresholdBetweenClosedAndDownGaze() {
+        val session = CalibrationSession()
+        var calibration: GazeCalibration? = null
+        var frame = 0
+        while (calibration == null && frame < 600) {
+            val blinking = session.target == CalibrationTarget.Blink && frame % 30 < 8
+            val measured = if (blinking) {
+                sample(0.01f, 0.05f, openness = 0.04f)
+            } else {
+                targets.getValue(session.target)
+            }
+            calibration = session.advance(1f / 30f, true, measured)
+            frame++
+        }
+
+        // Halfway between the closed gap (0.04) and the down-gaze gap (0.2).
+        assertEquals(0.12f, calibration!!.blinkOpenness, 1e-5f)
+        // A barely closing lid is capped, so eyes reopened while looking down still count.
+        val shallow = GazeCalibration.fromTargets(centre, left, right, up, down, 0.16f)
+        assertEquals(0.14f, shallow.blinkOpenness, 1e-5f)
     }
 
     @Test

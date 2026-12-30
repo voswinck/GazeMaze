@@ -12,6 +12,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.layer.CompositingStrategy
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -45,6 +46,8 @@ val GazeMazeTitle = buildAnnotatedString {
 fun AncientBackdrop(modifier: Modifier = Modifier) {
     Box(modifier.fillMaxSize().drawWithCache {
         val masonry = obtainGraphicsLayer()
+        // Keeps the rendered pixels. Replaying thousands of stone draws each frame stalls the game.
+        masonry.compositingStrategy = CompositingStrategy.Offscreen
         masonry.record {
             drawRect(TempleInk)
             drawTempleFloor(tileSize = 40.dp.toPx(), alpha = 0.85f)

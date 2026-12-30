@@ -3,6 +3,7 @@ package com.voswinck.gazemaze.gaze
 import com.voswinck.gazemaze.Vec2
 import kotlin.math.abs
 import kotlin.math.max
+import kotlin.math.min
 import kotlin.math.sign
 
 /**
@@ -44,23 +45,32 @@ class GazeCalibration private constructor(
         // Looking down lowers the upper lid the most, so a blink is anything clearly below it.
         private const val BLINK_FRACTION_OF_DOWN_GAZE = 0.6f
 
+        // Leaves room to reopen while still looking down, which narrows the eyes.
+        private const val MAX_BLINK_FRACTION_OF_DOWN_GAZE = 0.7f
+
         /**
          * Builds the mapping from what was measured while the player looked at the middle of
-         * the screen and at each of its edges.
+         * the screen and at each of its edges. [closedOpenness] is the lid gap seen while the
+         * player blinked, or null if no blink was caught.
          */
         fun fromTargets(
             centre: GazeSample,
             left: GazeSample,
             right: GazeSample,
             up: GazeSample,
-            down: GazeSample
+            down: GazeSample,
+            closedOpenness: Float? = null
         ) = GazeCalibration(
             x = axis(centre.x, left.x, right.x),
             y = axis(centre.y, up.y, down.y),
-            blinkOpenness = max(
-                DEFAULT_BLINK_OPENNESS,
-                down.eyeOpenness * BLINK_FRACTION_OF_DOWN_GAZE
-            )
+            blinkOpenness = if (closedOpenness == null) {
+                max(DEFAULT_BLINK_OPENNESS, down.eyeOpenness * BLINK_FRACTION_OF_DOWN_GAZE)
+            } else {
+                min(
+                    (closedOpenness + down.eyeOpenness) / 2f,
+                    down.eyeOpenness * MAX_BLINK_FRACTION_OF_DOWN_GAZE
+                )
+            }
         )
 
         private fun axis(centre: Float, negativeEnd: Float, positiveEnd: Float): Axis {
@@ -78,12 +88,12 @@ class GazeCalibration private constructor(
     }
 }
 
-// Centre comes last so the player's eyes are back at rest when steering resumes.
-enum class CalibrationTarget { Left, Right, Up, Down, Centre }
+// Centre and the blinks on it come last, so the eyes are at rest when steering resumes.
+enum class CalibrationTarget { Left, Right, Up, Down, Centre, Blink }
 
 /**
  * Walks the player through looking at each [CalibrationTarget] and records where their eyes
- * rest on it.
+ * rest on it, then how far their lids close when they blink.
  */
 class CalibrationSession {
     private val measured = mutableMapOf<CalibrationTarget, GazeSample>()
@@ -97,7 +107,11 @@ class CalibrationSession {
 
     /** How far the current target has been measured, from 0 to 1. */
     val progress: Float
-        get() = (secondsOnTarget / (SETTLE_SECONDS + SAMPLE_SECONDS)).coerceIn(0f, 1f)
+        get() = (secondsOnTarget / targetSeconds).coerceIn(0f, 1f)
+
+    private val targetSeconds: Float
+        get() = SETTLE_SECONDS +
+            if (target == CalibrationTarget.Blink) BLINK_SECONDS else SAMPLE_SECONDS
 
     /**
      * Advances the session by [seconds]. Time only counts while [eyesVisible]; [newSample] is
@@ -116,24 +130,34 @@ class CalibrationSession {
         if (newSample != null) {
             collected += newSample
         }
-        if (secondsOnTarget < SETTLE_SECONDS + SAMPLE_SECONDS || collected.size < MIN_SAMPLES) {
+        if (secondsOnTarget < targetSeconds || collected.size < MIN_SAMPLES) {
             return null
         }
 
-        measured[target] = restingGaze(collected)
-        collected.clear()
-        secondsOnTarget = 0f
         if (targetIndex < CalibrationTarget.entries.lastIndex) {
+            measured[target] = restingGaze(collected)
+            collected.clear()
+            secondsOnTarget = 0f
             targetIndex++
             return null
         }
+        val centre = measured.getValue(CalibrationTarget.Centre)
         return GazeCalibration.fromTargets(
-            centre = measured.getValue(CalibrationTarget.Centre),
+            centre = centre,
             left = measured.getValue(CalibrationTarget.Left),
             right = measured.getValue(CalibrationTarget.Right),
             up = measured.getValue(CalibrationTarget.Up),
-            down = measured.getValue(CalibrationTarget.Down)
+            down = measured.getValue(CalibrationTarget.Down),
+            closedOpenness = closedGap(collected, centre.eyeOpenness)
         )
+    }
+
+    /** The lid gap while both eyes were shut, or null if they never clearly were. */
+    private fun closedGap(samples: List<GazeSample>, openness: Float): Float? {
+        val closed = samples
+            .map { it.maxEyeOpenness }
+            .filter { it < openness * CLOSED_FRACTION_OF_OPEN }
+        return if (closed.size < MIN_CLOSED_SAMPLES) null else median(closed)
     }
 
     /**
@@ -159,5 +183,8 @@ class CalibrationSession {
         const val SAMPLE_SECONDS = 1f
         const val MIN_SAMPLES = 5
         const val OPEN_FRACTION_OF_USUAL = 0.7f
+        const val BLINK_SECONDS = 3f
+        const val MIN_CLOSED_SAMPLES = 3
+        const val CLOSED_FRACTION_OF_OPEN = 0.6f
     }
 }

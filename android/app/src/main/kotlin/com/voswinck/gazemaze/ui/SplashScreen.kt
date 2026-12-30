@@ -100,7 +100,7 @@ fun SplashScreen(modifier: Modifier = Modifier) {
                     )
                 )
                 Text(
-                    text = "Idea by Christian Rothaar",
+                    text = "Idea by Christian Rothhaar",
                     modifier = Modifier.padding(top = 7.dp),
                     color = Color(0xFFE0D9C6),
                     fontFamily = FontFamily.Serif,

@@ -18,7 +18,8 @@ class GameViewModelTest {
         CalibrationTarget.Left to GazeSample(-0.06f, 0.05f, 0.3f),
         CalibrationTarget.Right to GazeSample(0.06f, 0.05f, 0.3f),
         CalibrationTarget.Up to GazeSample(0f, 0f, 0.32f),
-        CalibrationTarget.Down to GazeSample(0f, 0.12f, 0.24f)
+        CalibrationTarget.Down to GazeSample(0f, 0.12f, 0.24f),
+        CalibrationTarget.Blink to GazeSample(0f, 0.05f, 0.3f)
     )
 
     /** Runs the game for [seconds], feeding one camera measurement per display frame. */
@@ -35,7 +36,7 @@ class GameViewModelTest {
         game.setCameraEnabled(true)
         game.play(0.1f) { lookingAt.getValue(CalibrationTarget.Centre) }
         game.startCalibration()
-        game.play(12f) {
+        game.play(14f) {
             lookingAt.getValue(game.uiState.value.calibration?.target ?: CalibrationTarget.Centre)
         }
         return game
@@ -104,7 +105,7 @@ class GameViewModelTest {
         game.startCalibration()
 
         var frame = 0
-        game.play(10f) {
+        game.play(14f) {
             val calibration = game.uiState.value.calibration
             assertTrue(calibration?.eyesVisible ?: true)
             when (frame++ % 120) {
@@ -130,7 +131,7 @@ class GameViewModelTest {
             lookingAt.getValue(target).let { GazeSample(it.x, it.y, 0.12f) }
 
         game.startCalibration()
-        game.play(12f) {
+        game.play(14f) {
             slouching(game.uiState.value.calibration?.target ?: CalibrationTarget.Centre)
         }
 

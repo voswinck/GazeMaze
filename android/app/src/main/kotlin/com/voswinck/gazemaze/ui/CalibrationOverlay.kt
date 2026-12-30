@@ -48,15 +48,20 @@ fun CalibrationOverlay(state: CalibrationUiState, onCancel: () -> Unit) {
                 .padding(horizontal = 56.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
+            val blinking = state.target == CalibrationTarget.Blink
             Text(
-                "Look at the dot",
+                if (blinking) "Now blink slowly" else "Look at the dot",
                 style = MaterialTheme.typography.headlineSmall,
                 fontWeight = FontWeight.Bold
             )
             Spacer(Modifier.height(8.dp))
             if (state.eyesVisible) {
                 Text(
-                    "Keep your head still and follow the dot with your eyes only.",
+                    if (blinking) {
+                        "Close both eyes for a moment, then open them. Do this twice."
+                    } else {
+                        "Keep your head still and follow the dot with your eyes only."
+                    },
                     textAlign = TextAlign.Center,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -79,7 +84,7 @@ fun CalibrationOverlay(state: CalibrationUiState, onCancel: () -> Unit) {
             modifier = Modifier
                 .align(
                     when (state.target) {
-                        CalibrationTarget.Centre -> Alignment.Center
+                        CalibrationTarget.Centre, CalibrationTarget.Blink -> Alignment.Center
                         CalibrationTarget.Left -> Alignment.CenterStart
                         CalibrationTarget.Right -> Alignment.CenterEnd
                         CalibrationTarget.Up -> Alignment.TopCenter
