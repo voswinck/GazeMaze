@@ -154,9 +154,9 @@ class GameViewModel(
         touchTilt = tilt?.clampLength(1f)
     }
 
-    fun emulateBlink() {
+    fun emulateBlink(timeNanos: Long = System.nanoTime()) {
         if (BuildConfig.DEBUG) {
-            latestEmulatedBlinkNanos = System.nanoTime()
+            latestEmulatedBlinkNanos = timeNanos
         }
     }
 

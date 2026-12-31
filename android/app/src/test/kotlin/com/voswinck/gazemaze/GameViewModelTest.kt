@@ -299,7 +299,7 @@ class GameViewModelTest {
         game.play(0.5f)
         assertTrue(game.uiState.value.jumpReady)
 
-        game.emulateBlink()
+        game.emulateBlink(clock)
         game.play(1f / 60f)
 
         assertTrue(game.uiState.value.isJumping)
