@@ -2,6 +2,7 @@ package com.voswinck.gazemaze
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.voswinck.gazemaze.BuildConfig
 import com.voswinck.gazemaze.game.BallPhysics
 import com.voswinck.gazemaze.game.BallState
 import com.voswinck.gazemaze.game.Levels
@@ -89,6 +90,7 @@ class GameViewModel(
     private var processedGaze: TimedGaze? = null
     private val blinkDetector = BlinkDetector()
     private var processedBlinkNanos = 0L
+    private var processedEmulatedBlinkNanos = 0L
     private var jumpAim = Vec2.Zero
     private var jumpAimNanos = 0L
 
@@ -97,6 +99,9 @@ class GameViewModel(
 
     @Volatile
     private var latestBlinkNanos = 0L
+
+    @Volatile
+    private var latestEmulatedBlinkNanos = 0L
 
     // Written by the camera thread, read by the frame loop.
     @Volatile
@@ -147,6 +152,12 @@ class GameViewModel(
     /** [tilt] is the finger's drag as a fraction of a full deflection, or null on release. */
     fun setTouchTilt(tilt: Vec2?) {
         touchTilt = tilt?.clampLength(1f)
+    }
+
+    fun emulateBlink() {
+        if (BuildConfig.DEBUG) {
+            latestEmulatedBlinkNanos = System.nanoTime()
+        }
     }
 
     fun startCalibration() {
@@ -316,15 +327,20 @@ class GameViewModel(
         val blinked = blinkTime > processedBlinkNanos &&
             frameNanos - blinkTime in -250_000_000L..250_000_000L
         processedBlinkNanos = blinkTime
-        val jumpAllowed = cameraEnabled && tracking == TrackingStatus.Tracking &&
+        val emulatedBlinkTime = latestEmulatedBlinkNanos
+        val emulatedBlinked = emulatedBlinkTime > processedEmulatedBlinkNanos &&
+            frameNanos - emulatedBlinkTime in -250_000_000L..250_000_000L
+        processedEmulatedBlinkNanos = emulatedBlinkTime
+        val cameraJumpAllowed = cameraEnabled && tracking == TrackingStatus.Tracking &&
             calibration != null && !calibrating && !complete
+        val jumpAllowed = cameraJumpAllowed || (BuildConfig.DEBUG && emulatedBlinked)
         if (!blinked && tilt != Vec2.Zero && !calibrating && ball.jump == null) {
             jumpAim = tilt
             jumpAimNanos = frameNanos
         }
         val aim = if (frameNanos - jumpAimNanos <= 1_200_000_000L) jumpAim else Vec2.Zero
         if (!calibrating && !complete) {
-            if (blinked && jumpAllowed) {
+            if ((blinked || emulatedBlinked) && jumpAllowed) {
                 BallPhysics.startJump(_uiState.value.maze, ball, aim)?.let {
                     ball = it
                     timerRunning = true
@@ -342,7 +358,8 @@ class GameViewModel(
                 BallPhysics.isAtGoal(_uiState.value.maze, ball.position)
         }
 
-        val readyWall = if (jumpAllowed && !blinkDetector.isCoolingDown(frameNanos)) {
+        val jumpPreviewAllowed = cameraJumpAllowed || BuildConfig.DEBUG
+        val readyWall = if (jumpPreviewAllowed && !blinkDetector.isCoolingDown(frameNanos)) {
             BallPhysics.findJump(_uiState.value.maze, ball, aim)?.wall
         } else null
         _frame.value = BoardFrame(ball.position, tilt, ball.jump?.progress, readyWall)
@@ -413,6 +430,7 @@ class GameViewModel(
         ball = BallState(maze.start)
         elapsedSeconds = 0f
         timerRunning = false
+        processedEmulatedBlinkNanos = latestEmulatedBlinkNanos
         jumpAim = Vec2.Zero
         blinkDetector.reset()
         processedBlinkNanos = latestBlinkNanos

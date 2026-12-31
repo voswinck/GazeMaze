@@ -292,6 +292,20 @@ class GameViewModelTest {
     }
 
     @Test
+    fun debugBuildCanUseAnEmulatedBlinkToJumpWithoutCameraCalibration() {
+        val game = GameViewModel()
+        repeat(3) { game.skipLevel() }
+        game.setTouchTilt(Vec2(0f, 1f))
+        game.play(0.5f)
+        assertTrue(game.uiState.value.jumpReady)
+
+        game.emulateBlink()
+        game.play(1f / 60f)
+
+        assertTrue(game.uiState.value.isJumping)
+    }
+
+    @Test
     fun calibrationCannotTriggerAJumpoverTheNearbyWall() {
         val game = calibratedAtGate()
         game.startCalibration()

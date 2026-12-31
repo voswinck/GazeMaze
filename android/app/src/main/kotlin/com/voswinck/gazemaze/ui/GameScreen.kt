@@ -58,6 +58,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LifecycleResumeEffect
+import com.voswinck.gazemaze.BuildConfig
 import com.voswinck.gazemaze.ControlSource
 import com.voswinck.gazemaze.GameUiState
 import com.voswinck.gazemaze.GameViewModel
@@ -165,6 +166,7 @@ fun GameScreen(viewModel: GameViewModel, askForCameraOnOpen: Boolean = true) {
                     maze = state.maze,
                     frame = viewModel.frame,
                     onTouchTilt = viewModel::setTouchTilt,
+                    onBlink = viewModel::emulateBlink,
                     modifier = Modifier
                         .fillMaxWidth()
                         .weight(1f)
@@ -315,11 +317,19 @@ private fun BlinkJumpHint(state: GameUiState) {
     val hint = when {
         state.isJumping -> "Jumping over the cracked wall!"
         state.tracking != TrackingStatus.Tracking -> if (state.maze.requiresBlink) {
-            "Blink jumps required: camera and visible eyes needed. No touch jump."
+            if (BuildConfig.DEBUG) {
+                "Blink jumps required: drag into position, then double-tap the board."
+            } else {
+                "Blink jumps required: camera and visible eyes needed. No touch jump."
+            }
         } else {
             "Cracked walls are shortcuts. Camera and eyes required to jump."
         }
-        !state.isCalibrated -> "Calibrate your eyes to unlock blink jumps over cracked walls."
+        !state.isCalibrated -> if (BuildConfig.DEBUG) {
+            "Drag near a cracked wall, then double-tap the board to emulate a blink."
+        } else {
+            "Calibrate your eyes to unlock blink jumps over cracked walls."
+        }
         state.jumpReady -> "Ready! Close both eyes for a quarter-second, then reopen."
         else -> "Steer close to a cracked wall, then deliberately blink to jump."
     }

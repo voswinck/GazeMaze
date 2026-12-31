@@ -40,6 +40,9 @@ import kotlin.math.sin
 
 // Space around the grid, in cells, so the outer wall is not cut off at the board's edge.
 private const val BOARD_MARGIN = 0.14f
+private const val DOUBLE_TAP_MILLIS = 350L
+private val DoubleTapTolerance = 32.dp
+private val TapMovementTolerance = 12.dp
 
 private val FullTiltDrag = 72.dp
 private val BallColors = listOf(Color(0xFFFFF4BF), Color(0xFFF0C65A), Color(0xFF8F561C))
@@ -55,6 +58,7 @@ fun MazeBoard(
     maze: Maze,
     frame: StateFlow<BoardFrame>,
     onTouchTilt: (Vec2?) -> Unit,
+    onBlink: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     // Read inside the draw scope only, so a moving ball redraws without recomposing.
@@ -82,8 +86,12 @@ fun MazeBoard(
                     }
                     onDrawBehind { drawLayer(stone) }
                 }
-                .pointerInput(onTouchTilt) {
+                .pointerInput(onTouchTilt, onBlink) {
                     val fullTilt = FullTiltDrag.toPx()
+                    val tapTolerance = TapMovementTolerance.toPx()
+                    val doubleTapTolerance = DoubleTapTolerance.toPx()
+                    var lastTapTimeMillis = 0L
+                    var lastTapPosition = Offset.Zero
                     awaitEachGesture {
                         val down = awaitFirstDown()
                         stick = TouchStick(down.position, down.position)
@@ -96,6 +104,23 @@ fun MazeBoard(
                                 change.consume()
                             }
                         } finally {
+                            val isTap = (stick?.finger?.minus(down.position)?.getDistance()
+                                ?: 0f) <= tapTolerance
+                            val now = System.currentTimeMillis()
+                            if (isTap) {
+                                if (now - lastTapTimeMillis <= DOUBLE_TAP_MILLIS &&
+                                    (down.position - lastTapPosition).getDistance() <=
+                                    doubleTapTolerance
+                                ) {
+                                    onBlink()
+                                    lastTapTimeMillis = 0L
+                                } else {
+                                    lastTapPosition = down.position
+                                    lastTapTimeMillis = now
+                                }
+                            } else {
+                                lastTapTimeMillis = 0L
+                            }
                             stick = null
                             onTouchTilt(null)
                         }

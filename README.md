@@ -38,8 +38,11 @@ front camera -> CameraX frame -> MediaPipe Face Landmarker -> iris position insi
 - **Touch fallback.** Dragging a finger on the board tilts it like a joystick and always
   overrides the eyes. This is how the game is played when there is no camera permission,
   no front camera, or no face in view, which includes the default emulator setup. **There
-  is no touch jump:** jumping requires a working camera, visible eyes and calibration.
-  Levels 4–6 require blink jumps; they cannot be completed using touch alone.
+  is no touch jump in release builds:** jumping requires a working camera, visible eyes and
+  calibration.
+  Levels 4–6 require blink jumps. In debug builds, including the emulator, a stationary
+  double-click or double-tap on the board emulates a blink; drag near a cracked wall first.
+  Release builds still require a working camera, visible eyes and calibration.
 - **Leaderboard.** Complete all six levels without skipping and the final screen offers to
   submit an entered name and total active play time. Sasagu's hosted service keeps a monthly
   list of ten fastest runs. Times are encoded as negative tenths of a second because the
