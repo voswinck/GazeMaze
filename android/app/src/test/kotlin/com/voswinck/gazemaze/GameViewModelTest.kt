@@ -68,6 +68,42 @@ class GameViewModelTest {
     }
 
     @Test
+    fun runTimeAccumulatesAcrossLevelsAndRestarts() {
+        val game = GameViewModel()
+        game.setTouchTilt(Vec2(1f, 0f))
+        game.play(0.55f)
+        assertEquals(5, game.uiState.value.runElapsedTenths)
+
+        game.nextLevel()
+        assertEquals(0, game.uiState.value.elapsedTenths)
+        assertEquals(5, game.uiState.value.runElapsedTenths)
+
+        game.setTouchTilt(Vec2(1f, 0f))
+        game.play(0.35f)
+        assertEquals(8, game.uiState.value.runElapsedTenths)
+
+        game.restartLevel()
+        assertEquals(0, game.uiState.value.elapsedTenths)
+        assertEquals(8, game.uiState.value.runElapsedTenths)
+    }
+
+    @Test
+    fun skippingAlevelDisqualifiesTheCurrentRun() {
+        val game = GameViewModel()
+
+        game.skipLevel()
+
+        assertEquals(2, game.uiState.value.levelNumber)
+        assertFalse(game.uiState.value.isLeaderboardEligible)
+
+        game.startNewRun()
+
+        assertEquals(1, game.uiState.value.levelNumber)
+        assertTrue(game.uiState.value.isLeaderboardEligible)
+        assertEquals(0, game.uiState.value.runElapsedTenths)
+    }
+
+    @Test
     fun eyesCannotSteerBeforeCalibration() {
         val game = GameViewModel()
         game.setCameraEnabled(true)

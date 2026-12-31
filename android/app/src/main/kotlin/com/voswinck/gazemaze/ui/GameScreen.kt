@@ -20,6 +20,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Refresh
@@ -31,6 +33,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -58,6 +61,7 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.voswinck.gazemaze.ControlSource
 import com.voswinck.gazemaze.GameUiState
 import com.voswinck.gazemaze.GameViewModel
+import com.voswinck.gazemaze.LeaderboardStatus
 import com.voswinck.gazemaze.TrackingStatus
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -66,6 +70,7 @@ fun GameScreen(viewModel: GameViewModel, askForCameraOnOpen: Boolean = true) {
     val state by viewModel.uiState.collectAsState()
     val camera = rememberCameraPermission(askForCameraOnOpen)
     val context = LocalContext.current
+    var playerName by rememberSaveable { mutableStateOf("") }
 
     LaunchedEffect(camera.isGranted) {
         viewModel.setCameraEnabled(camera.isGranted)
@@ -74,6 +79,9 @@ fun GameScreen(viewModel: GameViewModel, askForCameraOnOpen: Boolean = true) {
         while (true) {
             withFrameNanos(viewModel::onFrame)
         }
+    }
+    LaunchedEffect(state.isRunComplete) {
+        if (state.isRunComplete) viewModel.loadLeaderboard()
     }
 
     Box(Modifier.fillMaxSize()) {
@@ -107,7 +115,7 @@ fun GameScreen(viewModel: GameViewModel, askForCameraOnOpen: Boolean = true) {
                                 tint = TempleGold
                             )
                         }
-                        IconButton(onClick = viewModel::nextLevel) {
+                        IconButton(onClick = viewModel::skipLevel) {
                             Icon(
                                 Icons.Rounded.SkipNext,
                                 contentDescription = "Next level",
@@ -180,30 +188,124 @@ fun GameScreen(viewModel: GameViewModel, askForCameraOnOpen: Boolean = true) {
     }
 
     if (state.isComplete) {
-        val isLastLevel = state.levelNumber == state.levelCount
+        val isLastLevel = state.isRunComplete
         AlertDialog(
             onDismissRequest = {},
             containerColor = TempleStoneDark,
             title = {
                 Text(
-                    "LEVEL COMPLETE",
+                    if (isLastLevel) "GAME COMPLETE" else "LEVEL COMPLETE",
                     color = TempleGold,
                     fontFamily = FontFamily.Serif,
                     fontWeight = FontWeight.Black
                 )
             },
-            text = { Text("${state.maze.name} solved in ${formatSeconds(state.elapsedTenths)}.") },
+            text = {
+                Column(
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        if (isLastLevel) {
+                            "All ${state.levelCount} levels solved in " +
+                                "${formatSeconds(state.runElapsedTenths)}."
+                        } else {
+                            "${state.maze.name} solved in ${formatSeconds(state.elapsedTenths)}."
+                        }
+                    )
+                    if (isLastLevel) {
+                        LeaderboardContent(
+                            state = state,
+                            playerName = playerName,
+                            onPlayerNameChange = { playerName = it.take(24) },
+                            onSubmit = { viewModel.submitScore(playerName) },
+                            onRetry = viewModel::loadLeaderboard
+                        )
+                    }
+                }
+            },
             confirmButton = {
-                TextButton(onClick = viewModel::nextLevel) {
-                    Text(if (isLastLevel) "Back to level 1" else "Next level")
+                TextButton(
+                    onClick = if (isLastLevel) viewModel::startNewRun else viewModel::nextLevel
+                ) {
+                    Text(if (isLastLevel) "Start over" else "Next level")
                 }
             },
             dismissButton = {
                 TextButton(onClick = viewModel::restartLevel) {
-                    Text("Play again")
+                    Text(if (isLastLevel) "Retry final level" else "Play again")
                 }
             }
         )
+    }
+}
+
+@Composable
+private fun LeaderboardContent(
+    state: GameUiState,
+    playerName: String,
+    onPlayerNameChange: (String) -> Unit,
+    onSubmit: () -> Unit,
+    onRetry: () -> Unit
+) {
+    Text(
+        "MONTHLY HIGH SCORES",
+        color = TempleGold,
+        fontWeight = FontWeight.Bold,
+        style = MaterialTheme.typography.titleSmall
+    )
+    when (state.leaderboardStatus) {
+        LeaderboardStatus.Idle,
+        LeaderboardStatus.Loading -> Text("Loading scores…")
+        LeaderboardStatus.Error -> {
+            Text(
+                state.leaderboardError ?: "Could not reach the leaderboard.",
+                color = MaterialTheme.colorScheme.error
+            )
+            TextButton(onClick = onRetry) {
+                Text("Try again")
+            }
+        }
+        else -> Unit
+    }
+    if (!state.isLeaderboardEligible) {
+        Text(
+            "This run is not ranked because at least one level was skipped.",
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    } else if (state.leaderboardStatus != LeaderboardStatus.Submitted) {
+        OutlinedTextField(
+            value = playerName,
+            onValueChange = onPlayerNameChange,
+            singleLine = true,
+            label = { Text("Your name") },
+            enabled = state.leaderboardStatus != LeaderboardStatus.Submitting,
+            modifier = Modifier.fillMaxWidth()
+        )
+        TextButton(
+            onClick = onSubmit,
+            enabled = playerName.isNotBlank() &&
+                state.leaderboardStatus != LeaderboardStatus.Submitting
+        ) {
+            Text(
+                if (state.leaderboardStatus == LeaderboardStatus.Submitting) {
+                    "Submitting…"
+                } else {
+                    "Submit time"
+                }
+            )
+        }
+    } else {
+        Text("Time submitted.")
+    }
+    state.leaderboard.forEachIndexed { index, score ->
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Text("${index + 1}. ${score.name}")
+            Text(formatSeconds(score.elapsedTenths), fontWeight = FontWeight.Bold)
+        }
     }
 }
 

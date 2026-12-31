@@ -1,6 +1,7 @@
 package com.voswinck.gazemaze
 
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
 import com.voswinck.gazemaze.game.BallPhysics
 import com.voswinck.gazemaze.game.BallState
 import com.voswinck.gazemaze.game.Levels
@@ -12,14 +13,21 @@ import com.voswinck.gazemaze.gaze.CalibrationTarget
 import com.voswinck.gazemaze.gaze.GazeCalibration
 import com.voswinck.gazemaze.gaze.GazeSample
 import com.voswinck.gazemaze.gaze.GazeSmoother
+import com.voswinck.gazemaze.leaderboard.HighScore
+import com.voswinck.gazemaze.leaderboard.HighScoreRepository
+import com.voswinck.gazemaze.leaderboard.LeaderboardRepository
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 
 enum class TrackingStatus { CameraOff, Starting, NoFace, Tracking, Unavailable }
 
 enum class ControlSource { None, Touch, Eyes }
+
+enum class LeaderboardStatus { Idle, Loading, Ready, Submitting, Submitted, Error }
 
 data class CalibrationUiState(
     val target: CalibrationTarget,
@@ -38,9 +46,15 @@ data class GameUiState(
     val calibration: CalibrationUiState? = null,
     val controlSource: ControlSource = ControlSource.None,
     val elapsedTenths: Int = 0,
+    val runElapsedTenths: Int = 0,
+    val isRunComplete: Boolean = false,
+    val isLeaderboardEligible: Boolean = true,
     val isComplete: Boolean = false,
     val jumpReady: Boolean = false,
-    val isJumping: Boolean = false
+    val isJumping: Boolean = false,
+    val leaderboard: List<HighScore> = emptyList(),
+    val leaderboardStatus: LeaderboardStatus = LeaderboardStatus.Idle,
+    val leaderboardError: String? = null
 )
 
 /** The part of the game that changes on every display frame. */
@@ -51,12 +65,16 @@ data class BoardFrame(
     val jumpReadyWall: Wall? = null
 )
 
-class GameViewModel : ViewModel() {
+class GameViewModel(
+    private val leaderboardRepository: LeaderboardRepository = HighScoreRepository()
+) : ViewModel() {
     private class TimedGaze(val sample: GazeSample?, val timeNanos: Long)
 
     private var levelIndex = 0
     private var ball = BallState(Levels.all[levelIndex].start)
     private var elapsedSeconds = 0f
+    private var runElapsedSeconds = 0f
+    private var isLeaderboardEligible = true
     private var timerRunning = false
     private var lastFrameNanos = 0L
 
@@ -149,7 +167,108 @@ class GameViewModel : ViewModel() {
 
     fun restartLevel() = loadLevel(levelIndex)
 
-    fun nextLevel() = loadLevel((levelIndex + 1) % Levels.all.size)
+    fun nextLevel() {
+        if (levelIndex == Levels.all.lastIndex) {
+            startNewRun()
+        } else {
+            loadLevel(levelIndex + 1)
+        }
+    }
+
+    fun skipLevel() {
+        if (levelIndex == Levels.all.lastIndex) {
+            startNewRun()
+        } else {
+            isLeaderboardEligible = false
+            loadLevel(levelIndex + 1)
+            _uiState.update { it.copy(isLeaderboardEligible = false) }
+        }
+    }
+
+    fun startNewRun() {
+        runElapsedSeconds = 0f
+        isLeaderboardEligible = true
+        loadLevel(0)
+        _uiState.update {
+            it.copy(
+                runElapsedTenths = 0,
+                isLeaderboardEligible = true,
+                leaderboard = emptyList(),
+                leaderboardStatus = LeaderboardStatus.Idle,
+                leaderboardError = null
+            )
+        }
+    }
+
+    fun loadLeaderboard() {
+        if (!_uiState.value.isRunComplete ||
+            _uiState.value.leaderboardStatus in setOf(
+                LeaderboardStatus.Loading,
+                LeaderboardStatus.Submitting
+            )
+        ) return
+        viewModelScope.launch {
+            _uiState.update {
+                it.copy(
+                    leaderboardStatus = LeaderboardStatus.Loading,
+                    leaderboardError = null
+                )
+            }
+            try {
+                _uiState.update {
+                    it.copy(
+                        leaderboard = leaderboardRepository.scores(),
+                        leaderboardStatus = LeaderboardStatus.Ready
+                    )
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: Exception) {
+                _uiState.update {
+                    it.copy(
+                        leaderboardStatus = LeaderboardStatus.Error,
+                        leaderboardError = failure.message ?: "Could not load the leaderboard."
+                    )
+                }
+            }
+        }
+    }
+
+    fun submitScore(name: String) {
+        val state = _uiState.value
+        val cleanName = name.trim().take(24)
+        if (!state.isRunComplete || !state.isLeaderboardEligible ||
+            state.leaderboardStatus == LeaderboardStatus.Submitting ||
+            cleanName.isEmpty()
+        ) return
+        viewModelScope.launch {
+            _uiState.update {
+                it.copy(
+                    leaderboardStatus = LeaderboardStatus.Submitting,
+                    leaderboardError = null
+                )
+            }
+            try {
+                val scores = leaderboardRepository.submit(cleanName, state.runElapsedTenths)
+                _uiState.update {
+                    it.copy(
+                        leaderboard = scores,
+                        leaderboardStatus = LeaderboardStatus.Submitted,
+                        leaderboardError = null
+                    )
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: Exception) {
+                _uiState.update {
+                    it.copy(
+                        leaderboardStatus = LeaderboardStatus.Error,
+                        leaderboardError = failure.message ?: "Could not submit the score."
+                    )
+                }
+            }
+        }
+    }
 
     /** Advances the game to [frameNanos], a timestamp on the [System.nanoTime] clock. */
     fun onFrame(frameNanos: Long) {
@@ -216,6 +335,7 @@ class GameViewModel : ViewModel() {
             }
             if (timerRunning) {
                 elapsedSeconds += seconds
+                runElapsedSeconds += seconds
             }
             ball = BallPhysics.step(_uiState.value.maze, ball, tilt, seconds)
             reachedGoal = ball.jump == null &&
@@ -241,6 +361,9 @@ class GameViewModel : ViewModel() {
                 },
                 controlSource = source,
                 elapsedTenths = (elapsedSeconds * 10f).toInt(),
+                runElapsedTenths = (runElapsedSeconds * 10f).toInt(),
+                isRunComplete = (complete || reachedGoal) && levelIndex == Levels.all.lastIndex,
+                isLeaderboardEligible = isLeaderboardEligible,
                 isComplete = complete || reachedGoal,
                 jumpReady = readyWall != null,
                 isJumping = ball.jump != null
@@ -299,6 +422,9 @@ class GameViewModel : ViewModel() {
                 levelNumber = index + 1,
                 maze = maze,
                 elapsedTenths = 0,
+                runElapsedTenths = (runElapsedSeconds * 10f).toInt(),
+                isRunComplete = false,
+                isLeaderboardEligible = isLeaderboardEligible,
                 isComplete = false,
                 jumpReady = false,
                 isJumping = false

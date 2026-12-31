@@ -2,16 +2,7 @@
     xmlns:tools="http://schemas.android.com/tools">
     <uses-permission android:name="android.permission.CAMERA" />
 
-    <!--
-        MediaPipe bundles a usage-statistics uploader that asks for network access. The game
-        is offline by design, so the camera picture provably cannot leave the device.
-    -->
-    <uses-permission
-        android:name="android.permission.INTERNET"
-        tools:node="remove" />
-    <uses-permission
-        android:name="android.permission.ACCESS_NETWORK_STATE"
-        tools:node="remove" />
+    <uses-permission android:name="android.permission.INTERNET" />
 
     <!-- Touch steering keeps the game playable on devices without a front camera. -->
     <uses-feature

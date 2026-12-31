@@ -2,8 +2,8 @@
 
 GazeMaze is a ball-in-a-maze puzzle for Android that you steer with your eyes. The front
 camera watches your irises, and looking left, right, up or down tilts the board so the ball
-rolls that way. There is no backend: everything, including the face-tracking model, runs on
-the device.
+rolls that way. Eye control and physics run on the device; the optional monthly leaderboard
+uses a hosted high-score API.
 
 ## How it works
 
@@ -40,9 +40,12 @@ front camera -> CameraX frame -> MediaPipe Face Landmarker -> iris position insi
   no front camera, or no face in view, which includes the default emulator setup. **There
   is no touch jump:** jumping requires a working camera, visible eyes and calibration.
   Levels 4–6 require blink jumps; they cannot be completed using touch alone.
-- **Privacy.** The app holds no network permission. MediaPipe ships a usage-statistics
-  uploader that requests `INTERNET`; the manifest removes it, so camera frames cannot leave
-  the device.
+- **Leaderboard.** Complete all six levels without skipping and the final screen offers to
+  submit an entered name and total active play time. Sasagu's hosted service keeps a monthly
+  list of ten fastest runs. Times are encoded as negative tenths of a second because the
+  service sorts larger scores first.
+- **Privacy.** Camera frames and gaze data stay on the device. The app uses the network only
+  for the optional leaderboard name/time request and score list.
 
 ## Visual style
 
