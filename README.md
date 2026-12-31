@@ -49,6 +49,9 @@ front camera -> CameraX frame -> MediaPipe Face Landmarker -> iris position insi
   service sorts larger scores first.
 - **Privacy.** Camera frames and gaze data stay on the device. The app uses the network only
   for the optional leaderboard name/time request and score list.
+- **Victory artwork.** The finish-screen maze photograph is credited in-app to
+  [Gartenträume Sachsen-Anhalt](https://gartentraeume-sachsen-anhalt.de/en/garden-dreams-parks/maze-at-altjessnitz-manor-park.html).
+  The foreground mascot was enhanced from the supplied artwork for the app.
 
 ## Visual style
 

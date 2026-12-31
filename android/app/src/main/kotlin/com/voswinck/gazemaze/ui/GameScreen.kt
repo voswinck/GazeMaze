@@ -10,6 +10,14 @@ import android.provider.Settings
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.slideInVertically
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,10 +25,14 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Info
@@ -28,7 +40,6 @@ import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.TouchApp
 import androidx.compose.material.icons.rounded.Visibility
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -45,12 +56,17 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.font.FontFamily
@@ -64,6 +80,9 @@ import com.voswinck.gazemaze.GameUiState
 import com.voswinck.gazemaze.GameViewModel
 import com.voswinck.gazemaze.LeaderboardStatus
 import com.voswinck.gazemaze.TrackingStatus
+import com.voswinck.gazemaze.R
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -72,6 +91,25 @@ fun GameScreen(viewModel: GameViewModel, askForCameraOnOpen: Boolean = true) {
     val camera = rememberCameraPermission(askForCameraOnOpen)
     val context = LocalContext.current
     var playerName by rememberSaveable { mutableStateOf("") }
+    var victoryVisible by rememberSaveable { mutableStateOf(false) }
+    var transitionRunning by remember { mutableStateOf(false) }
+    val transitionAlpha = remember { Animatable(0f) }
+    val transitionScope = rememberCoroutineScope()
+
+    fun transitionTo(change: () -> Unit) {
+        if (transitionRunning) return
+        transitionRunning = true
+        transitionScope.launch {
+            try {
+                transitionAlpha.animateTo(1f, tween(360))
+                change()
+                delay(100)
+                transitionAlpha.animateTo(0f, tween(480))
+            } finally {
+                transitionRunning = false
+            }
+        }
+    }
 
     LaunchedEffect(camera.isGranted) {
         viewModel.setCameraEnabled(camera.isGranted)
@@ -82,7 +120,18 @@ fun GameScreen(viewModel: GameViewModel, askForCameraOnOpen: Boolean = true) {
         }
     }
     LaunchedEffect(state.isRunComplete) {
-        if (state.isRunComplete) viewModel.loadLeaderboard()
+        if (state.isRunComplete) {
+            viewModel.loadLeaderboard()
+            transitionTo { victoryVisible = true }
+        } else if (victoryVisible) {
+            victoryVisible = false
+        }
+    }
+    LaunchedEffect(state.isComplete, state.levelNumber, state.isRunComplete) {
+        if (state.isComplete && !state.isRunComplete) {
+            delay(350)
+            transitionTo(viewModel::nextLevel)
+        }
     }
 
     Box(Modifier.fillMaxSize()) {
@@ -116,7 +165,7 @@ fun GameScreen(viewModel: GameViewModel, askForCameraOnOpen: Boolean = true) {
                                 tint = TempleGold
                             )
                         }
-                        IconButton(onClick = viewModel::skipLevel) {
+                        IconButton(onClick = { transitionTo(viewModel::skipLevel) }) {
                             Icon(
                                 Icons.Rounded.SkipNext,
                                 contentDescription = "Next level",
@@ -189,56 +238,161 @@ fun GameScreen(viewModel: GameViewModel, askForCameraOnOpen: Boolean = true) {
         }
     }
 
-    if (state.isComplete) {
-        val isLastLevel = state.isRunComplete
-        AlertDialog(
-            onDismissRequest = {},
-            containerColor = TempleStoneDark,
-            title = {
-                Text(
-                    if (isLastLevel) "GAME COMPLETE" else "LEVEL COMPLETE",
-                    color = TempleGold,
-                    fontFamily = FontFamily.Serif,
-                    fontWeight = FontWeight.Black
-                )
-            },
-            text = {
-                Column(
-                    modifier = Modifier.verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Text(
-                        if (isLastLevel) {
-                            "All ${state.levelCount} levels solved in " +
-                                "${formatSeconds(state.runElapsedTenths)}."
-                        } else {
-                            "${state.maze.name} solved in ${formatSeconds(state.elapsedTenths)}."
-                        }
-                    )
-                    if (isLastLevel) {
-                        LeaderboardContent(
-                            state = state,
-                            playerName = playerName,
-                            onPlayerNameChange = { playerName = it.take(24) },
-                            onSubmit = { viewModel.submitScore(playerName) },
-                            onRetry = viewModel::loadLeaderboard
-                        )
-                    }
-                }
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = if (isLastLevel) viewModel::startNewRun else viewModel::nextLevel
-                ) {
-                    Text(if (isLastLevel) "Start over" else "Next level")
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = viewModel::restartLevel) {
-                    Text(if (isLastLevel) "Retry final level" else "Play again")
+    if (victoryVisible) {
+        VictoryScreen(
+            state = state,
+            playerName = playerName,
+            onPlayerNameChange = { playerName = it.take(24) },
+            onSubmit = { viewModel.submitScore(playerName) },
+            onRetry = viewModel::loadLeaderboard,
+            onStartOver = {
+                transitionTo {
+                    victoryVisible = false
+                    viewModel.startNewRun()
                 }
             }
         )
+    }
+    Box(
+        Modifier
+            .fillMaxSize()
+            .background(Color.Black.copy(alpha = transitionAlpha.value))
+    )
+}
+
+@Composable
+private fun VictoryScreen(
+    state: GameUiState,
+    playerName: String,
+    onPlayerNameChange: (String) -> Unit,
+    onSubmit: () -> Unit,
+    onRetry: () -> Unit,
+    onStartOver: () -> Unit
+) {
+    val context = LocalContext.current
+    var scorePanelVisible by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        delay(3_000)
+        scorePanelVisible = true
+    }
+    Box(Modifier.fillMaxSize()) {
+        Image(
+            painter = painterResource(R.drawable.success_maze),
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier.fillMaxSize()
+        )
+        Box(
+            Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.verticalGradient(
+                        0f to TempleInk.copy(alpha = 0.7f),
+                        0.28f to TempleInk.copy(alpha = 0.08f),
+                        0.66f to TempleInk.copy(alpha = 0.16f),
+                        1f to TempleInk.copy(alpha = 0.94f)
+                    )
+                )
+        )
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .statusBarsPadding()
+                .navigationBarsPadding()
+                .padding(horizontal = 20.dp, vertical = 18.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Text(
+                "MAZE CONQUERED",
+                color = TempleGold,
+                fontFamily = FontFamily.Serif,
+                fontWeight = FontWeight.Black,
+                letterSpacing = 3.sp,
+                style = MaterialTheme.typography.headlineMedium
+            )
+            Text(
+                "All ${state.levelCount} levels · " +
+                    formatSeconds(state.runElapsedTenths),
+                color = Color.White,
+                fontWeight = FontWeight.Bold,
+                style = MaterialTheme.typography.titleMedium
+            )
+            Spacer(Modifier.weight(1f))
+            AnimatedVisibility(
+                visible = scorePanelVisible,
+                enter = fadeIn(tween(700)) + slideInVertically(
+                    animationSpec = tween(700),
+                    initialOffsetY = { it }
+                ),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 420.dp)
+                        .clip(RoundedCornerShape(18.dp))
+                        .background(TempleInk.copy(alpha = 0.58f))
+                        .border(
+                            width = 1.dp,
+                            color = TempleGold.copy(alpha = 0.38f),
+                            shape = RoundedCornerShape(18.dp)
+                        )
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .verticalScroll(rememberScrollState())
+                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        LeaderboardContent(
+                            state = state,
+                            playerName = playerName,
+                            onPlayerNameChange = onPlayerNameChange,
+                            onSubmit = onSubmit,
+                            onRetry = onRetry
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            TextButton(
+                                modifier = Modifier.weight(1f),
+                                onClick = {
+                                    try {
+                                        context.startActivity(
+                                            Intent(
+                                                Intent.ACTION_VIEW,
+                                                Uri.parse(
+                                                    "https://gartentraeume-sachsen-anhalt.de/en/" +
+                                                        "garden-dreams-parks/" +
+                                                        "maze-at-altjessnitz-manor-park.html"
+                                                )
+                                            )
+                                        )
+                                    } catch (e: ActivityNotFoundException) {
+                                        Toast.makeText(
+                                            context,
+                                            "No browser available to open the photo credit.",
+                                            Toast.LENGTH_LONG
+                                        ).show()
+                                    }
+                                }
+                            ) {
+                                Text(
+                                    "Photo: Gartenträume Sachsen-Anhalt",
+                                    style = MaterialTheme.typography.labelSmall
+                                )
+                            }
+                            TextButton(onClick = onStartOver) {
+                                Text("Play again", color = TempleGold)
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 
