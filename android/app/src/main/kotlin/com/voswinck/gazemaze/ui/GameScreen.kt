@@ -69,7 +69,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
@@ -144,7 +143,6 @@ fun GameScreen(viewModel: GameViewModel, askForCameraOnOpen: Boolean = true) {
                         Column {
                             Text(
                                 GazeMazeTitle,
-                                fontFamily = FontFamily.Monospace,
                                 fontWeight = FontWeight.Black,
                                 letterSpacing = 2.sp,
                                 style = MaterialTheme.typography.titleLarge
@@ -305,7 +303,6 @@ private fun VictoryScreen(
             Text(
                 "MAZE CONQUERED",
                 color = TempleGold,
-                fontFamily = FontFamily.Serif,
                 fontWeight = FontWeight.Black,
                 letterSpacing = 3.sp,
                 style = MaterialTheme.typography.headlineMedium

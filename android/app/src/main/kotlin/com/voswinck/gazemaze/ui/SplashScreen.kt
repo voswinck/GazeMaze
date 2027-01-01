@@ -26,7 +26,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -80,7 +79,7 @@ fun SplashScreen(modifier: Modifier = Modifier) {
             ) {
                 Text(
                     text = GazeMazeTitle,
-                    fontFamily = FontFamily.Serif,
+                    fontFamily = MarcellusSc,
                     fontWeight = FontWeight.Bold,
                     letterSpacing = 3.sp,
                     fontSize = 42.sp,
@@ -91,7 +90,7 @@ fun SplashScreen(modifier: Modifier = Modifier) {
                     text = "Created by Till Voswinckel",
                     modifier = Modifier.padding(top = 8.dp),
                     color = Color(0xFFE0D9C6),
-                    fontFamily = FontFamily.Serif,
+                    fontFamily = AlegreyaSans,
                     letterSpacing = 0.6.sp,
                     fontSize = 14.sp,
                     textAlign = TextAlign.Center,
@@ -103,7 +102,7 @@ fun SplashScreen(modifier: Modifier = Modifier) {
                     text = "Idea by Christian Rothhaar",
                     modifier = Modifier.padding(top = 7.dp),
                     color = Color(0xFFE0D9C6),
-                    fontFamily = FontFamily.Serif,
+                    fontFamily = AlegreyaSans,
                     letterSpacing = 0.6.sp,
                     fontSize = 14.sp,
                     textAlign = TextAlign.Center,

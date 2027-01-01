@@ -24,6 +24,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.voswinck.gazemaze.ui.GameScreen
+import com.voswinck.gazemaze.ui.GazeMazeTypography
 import com.voswinck.gazemaze.ui.SplashScreen
 import kotlinx.coroutines.delay
 
@@ -38,6 +39,7 @@ class MainActivity : ComponentActivity() {
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         setContent {
             MaterialTheme(
+                typography = GazeMazeTypography,
                 colorScheme = darkColorScheme(
                     primary = Color(0xFF58B99A),
                     secondary = Color(0xFFF0C65A),
