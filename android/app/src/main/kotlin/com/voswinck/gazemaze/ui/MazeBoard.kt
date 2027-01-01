@@ -143,7 +143,7 @@ fun MazeBoard(
 
             val goal = onBoard(maze.goal)
             val goalRadius = BallPhysics.GOAL_RADIUS * cellPx
-            val goalSize = goalRadius * 2.7f
+            val goalSize = goalRadius * 2f
             translate(goal.x - goalSize / 2f, goal.y - goalSize / 2f) {
                 with(goalSprite) {
                     draw(Size(goalSize, goalSize))
