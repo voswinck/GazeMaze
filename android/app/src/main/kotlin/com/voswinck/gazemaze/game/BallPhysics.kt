@@ -26,12 +26,12 @@ object BallPhysics {
     const val GOAL_RADIUS = 0.34f
     const val JUMP_SECONDS = 0.5f
 
-    private const val GOAL_CAPTURE_DISTANCE = 0.25f
+    const val GOAL_CAPTURE_DISTANCE = 0.25f
     private const val FULL_TILT_ACCELERATION = 5f
     private const val ROLLING_FRICTION = 1.6f
     private const val RESTITUTION = 0.3f
     private const val MAX_FRAME_SECONDS = 0.05f
-    private const val JUMP_APPROACH_DISTANCE = 0.85f
+    private const val JUMP_APPROACH_DISTANCE = 1f
 
     // Small enough that the ball can never pass through a wall within one step.
     private const val MAX_STEP_SECONDS = 1f / 120f
@@ -94,8 +94,7 @@ object BallPhysics {
             if (length <= minimum * 2f) return@mapNotNull null
             val axis = along / length
             val projection = (state.position - wall.start) dot axis
-            if (projection !in minimum..(length - minimum)) return@mapNotNull null
-            val contact = wall.start + axis * projection
+            val contact = wall.start + axis * projection.coerceIn(0f, length)
             val offset = state.position - contact
             val distance = offset.length
             if (distance !in (minimum - 0.001f)..JUMP_APPROACH_DISTANCE) return@mapNotNull null

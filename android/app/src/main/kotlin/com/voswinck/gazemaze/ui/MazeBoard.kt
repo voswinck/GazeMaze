@@ -1,5 +1,8 @@
 package com.voswinck.gazemaze.ui
 
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -7,7 +10,6 @@ import androidx.compose.foundation.gestures.drag
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.size
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -26,11 +28,14 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.layer.CompositingStrategy
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import com.voswinck.gazemaze.BoardFrame
+import com.voswinck.gazemaze.R
 import com.voswinck.gazemaze.Vec2
 import com.voswinck.gazemaze.game.BallPhysics
 import com.voswinck.gazemaze.game.Maze
@@ -64,7 +69,12 @@ fun MazeBoard(
     // Read inside the draw scope only, so a moving ball redraws without recomposing.
     val boardFrame = frame.collectAsState()
     var stick by remember { mutableStateOf<TouchStick?>(null) }
-    val goalColor = MaterialTheme.colorScheme.primary
+    val goalSprite = painterResource(R.drawable.goal_hole)
+    val goalSink by animateFloatAsState(
+        targetValue = if (BallPhysics.isAtGoal(maze, boardFrame.value.ball)) 1f else 0f,
+        animationSpec = tween(durationMillis = 320, easing = FastOutSlowInEasing),
+        label = "goal-sink"
+    )
 
     BoxWithConstraints(modifier, contentAlignment = Alignment.Center) {
         val cell = minOf(
@@ -133,8 +143,12 @@ fun MazeBoard(
 
             val goal = onBoard(maze.goal)
             val goalRadius = BallPhysics.GOAL_RADIUS * cellPx
-            drawGoalMedallion(goal, goalRadius, goalColor)
-
+            val goalSize = goalRadius * 3f
+            translate(goal.x - goalSize / 2f, goal.y - goalSize / 2f) {
+                with(goalSprite) {
+                    draw(Size(goalSize, goalSize))
+                }
+            }
             val current = boardFrame.value
             for (wall in maze.walls) {
                 if (wall.isWeak) {
@@ -146,7 +160,6 @@ fun MazeBoard(
                     drawStoneWall(onBoard(wall.start), onBoard(wall.end), cellPx)
                 }
             }
-
             val ground = onBoard(current.ball)
             val lift = current.jumpProgress?.let { sin(it * Math.PI).toFloat() } ?: 0f
             val baseRadius = BallPhysics.BALL_RADIUS * cellPx
@@ -154,8 +167,9 @@ fun MazeBoard(
                 cellPx * 0.55f,
                 (ground.y - baseRadius * 1.18f - 1.dp.toPx()).coerceAtLeast(0f)
             )
-            val ball = ground - Offset(0f, rise * lift)
-            val ballRadius = baseRadius * (1f + 0.18f * lift)
+            val ball = ground - Offset(0f, rise * lift) + (goal - ground) * goalSink
+            val ballRadius = baseRadius * (1f + 0.18f * lift) * (1f - 0.78f * goalSink)
+            val ballAlpha = 1f - goalSink
             if (current.tilt != Vec2.Zero) {
                 // Shows which way the board is tilted right where the player is looking.
                 drawLine(
@@ -181,7 +195,7 @@ fun MazeBoard(
             }
             drawCircle(
                 brush = Brush.radialGradient(
-                    colors = BallColors,
+                colors = BallColors.map { it.copy(alpha = it.alpha * ballAlpha) },
                     center = ball - Offset(ballRadius * 0.3f, ballRadius * 0.3f),
                     radius = ballRadius * 1.3f
                 ),
@@ -189,19 +203,19 @@ fun MazeBoard(
                 center = ball
             )
             drawCircle(
-                TempleBronzeDark,
+                TempleBronzeDark.copy(alpha = TempleBronzeDark.alpha * ballAlpha),
                 ballRadius,
                 ball,
                 style = Stroke(cellPx * 0.045f)
             )
             drawCircle(
-                TempleGold.copy(alpha = 0.85f),
+                TempleGold.copy(alpha = 0.85f * ballAlpha),
                 ballRadius * 0.76f,
                 ball,
                 style = Stroke(cellPx * 0.018f)
             )
             drawCircle(
-                Color.White.copy(alpha = 0.75f),
+                Color.White.copy(alpha = 0.75f * ballAlpha),
                 ballRadius * 0.1f,
                 ball - Offset(ballRadius * 0.34f, ballRadius * 0.34f)
             )
@@ -327,29 +341,4 @@ private fun DrawScope.drawStoneWall(start: Offset, end: Offset, cellSize: Float)
                 )
                 distance += spacing
             }
-}
-
-private fun DrawScope.drawGoalMedallion(centre: Offset, radius: Float, color: Color) {
-            drawCircle(TempleBronzeDark, radius * 1.28f, centre)
-            drawCircle(
-                color.copy(alpha = 0.18f),
-                radius * 1.05f,
-                centre
-            )
-            drawCircle(TempleGold, radius * 1.08f, centre, style = Stroke(radius * 0.12f))
-            drawCircle(color, radius * 0.78f, centre, style = Stroke(radius * 0.1f))
-            drawCircle(TempleInk.copy(alpha = 0.5f), radius * 0.5f, centre)
-
-            val dot = (radius * 0.12f).coerceAtLeast(2f)
-            for (index in 0 until 8) {
-                val angle = Math.PI.toFloat() * 2f * index / 8f
-                drawCircle(
-                    if (index % 2 == 0) TempleGold else color,
-                    dot,
-                    centre + Offset(
-                        kotlin.math.cos(angle) * radius,
-                        kotlin.math.sin(angle) * radius
-                    )
-                )
-    }
 }

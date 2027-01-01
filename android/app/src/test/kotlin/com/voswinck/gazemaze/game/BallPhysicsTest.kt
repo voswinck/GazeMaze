@@ -140,23 +140,54 @@ class BallPhysicsTest {
         for (side in listOf(-1f, 1f)) {
             val horizontalAim = Vec2(0f, -side)
             val verticalAim = Vec2(-side, 0f)
-            val horizontalNear = BallState(Vec2(1.5f, 2f + side * 0.84f))
-            val verticalNear = BallState(Vec2(2f + side * 0.84f, 1.5f))
+            val horizontalNear = BallState(Vec2(1.5f, 2f + side * 0.99f))
+            val verticalNear = BallState(Vec2(2f + side * 0.99f, 1.5f))
             assertNotNull(BallPhysics.findJump(horizontal, horizontalNear, horizontalAim))
             assertNotNull(BallPhysics.findJump(vertical, verticalNear, verticalAim))
             assertNull(BallPhysics.findJump(horizontal, horizontalNear, horizontalAim * -1f))
             assertNull(BallPhysics.findJump(vertical, verticalNear, verticalAim * -1f))
             assertNull(
                 BallPhysics.findJump(
-                    horizontal, BallState(Vec2(1.5f, 2f + side * 0.86f)), horizontalAim
+                    horizontal, BallState(Vec2(1.5f, 2f + side * 1.01f)), horizontalAim
                 )
             )
             assertNull(
                 BallPhysics.findJump(
-                    vertical, BallState(Vec2(2f + side * 0.86f, 1.5f)), verticalAim
+                    vertical, BallState(Vec2(2f + side * 1.01f, 1.5f)), verticalAim
                 )
             )
         }
+    }
+
+    @Test
+    fun jumpIsAvailableDiagonallyNearTheEndOfAWeakWall() {
+        val maze = Maze.parse(
+            "End approach",
+            """
+            +---+---+---+
+            | S         |
+            +   +~~~+   +
+            |           |
+            +   +   +   +
+            |         G |
+            +---+---+---+
+            """
+        )
+
+        assertNotNull(
+            BallPhysics.findJump(
+                maze,
+                BallState(Vec2(2.2f, 0.75f)),
+                Vec2(-1f, 1f)
+            )
+        )
+        assertNotNull(
+            BallPhysics.findJump(
+                maze,
+                BallState(Vec2(2.2f, 1.25f)),
+                Vec2(-1f, -1f)
+            )
+        )
     }
 
     @Test
