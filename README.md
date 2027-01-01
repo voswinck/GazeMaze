@@ -249,6 +249,7 @@ adjust after testing on a phone:
 | `CALIBRATION_HOLD_NANOS` | `GameViewModel.kt` | How long calibration tolerates a lost face before it pauses with "Can't see your eyes" |
 | `timeConstantSeconds` | `GazeSmoother.kt` | Smoothing; higher is calmer but slower |
 | `FULL_TILT_ACCELERATION`, `ROLLING_FRICTION` | `BallPhysics.kt` | How fast the ball picks up speed and how quickly it stops |
+| `JUMP_APPROACH_DISTANCE` | `BallPhysics.kt` | Maximum distance from the ball's centre to a cracked wall for a jump |
 
 Debug builds report every two seconds how the tracker is doing on the connected phone: the
 analysed frame rate, how many frames showed a face, and the average lid gap.
