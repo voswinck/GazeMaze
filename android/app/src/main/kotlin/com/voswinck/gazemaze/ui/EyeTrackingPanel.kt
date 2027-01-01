@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.ClickableText
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.VideocamOff
 import androidx.compose.material3.Icon
@@ -41,10 +40,12 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLinkStyles
 import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.text.withLink
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.IntSize
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -147,28 +148,27 @@ fun EyeTrackingPanel(
                 val hint = buildAnnotatedString {
                     append(message.hint)
                     message.action?.let { action ->
-                        pushStringAnnotation(ACTION_TAG, action)
-                        withStyle(
-                            SpanStyle(
-                                color = MaterialTheme.colorScheme.primary,
-                                fontWeight = FontWeight.Bold
+                        withLink(
+                            LinkAnnotation.Clickable(
+                                tag = action,
+                                styles = TextLinkStyles(
+                                    style = SpanStyle(
+                                        color = MaterialTheme.colorScheme.primary,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                ),
+                                linkInteractionListener = { message.onAction() }
                             )
                         ) {
                             append("  ⚙️ $action")
                         }
-                        pop()
                     }
                 }
-                ClickableText(
+                Text(
                     text = hint,
                     style = MaterialTheme.typography.bodySmall.copy(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
-                    ),
-                    onClick = { offset ->
-                        if (hint.getStringAnnotations(ACTION_TAG, offset, offset).isNotEmpty()) {
-                            message.onAction()
-                        }
-                    }
+                    )
                 )
             }
             TiltIndicator(frame, Modifier.size(40.dp))
@@ -176,8 +176,6 @@ fun EyeTrackingPanel(
 
     }
 }
-
-private const val ACTION_TAG = "tracking_action"
 
 /** Runs the eye tracker for as long as it is on screen and shows its camera picture. */
 @Composable
